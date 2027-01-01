@@ -52,6 +52,14 @@ class Env:
         self.vars[name] = value
 
 
+class _Print:
+    """એક જ ચિહ્ન (sentinel) — શબ્દ સાથે ભેળસેળ ન થાય."""
+    __slots__ = ()
+
+
+PRINT = _Print()
+
+
 class UserFunc:
     __slots__ = ("params", "body", "closure")
 
@@ -66,11 +74,22 @@ def _truthy(v) -> bool:
 
 
 class Interpreter:
+    MAX_STEPS = 2_000_000
+    MAX_CALL_DEPTH = 80
+
     def __init__(self, output=None):
         self.lines: list[str] = []
         self.output = output if output is not None else self.lines.append
         self.globals = Env()
-        self.globals.declare("લખો", "BUILTIN_PRINT")
+        self.globals.declare("લખો", PRINT)
+        self.steps = 0
+        self.call_depth = 0
+
+    def _tick(self, line: int) -> None:
+        self.steps += 1
+        if self.steps > self.MAX_STEPS:
+            raise DarsheshRuntimeError(line, "પ્રોગ્રામ ઘણો લાંબો ચાલ્યો — અટકાવ્યો.",
+                                       "લૂપ ક્યારે પૂરો થશે તે તપાસો.")
 
     # ---------- program ----------
     def run(self, stmts) -> None:
@@ -84,6 +103,7 @@ class Interpreter:
             self.exec_stmt(s, env)
 
     def exec_stmt(self, s, env: Env) -> None:
+        self._tick(getattr(s, "line", 0))
         if isinstance(s, A.Let):
             env.assign(s.name, self.eval(s.value, env))
         elif isinstance(s, A.ExprStmt):
@@ -94,13 +114,8 @@ class Interpreter:
             else:
                 self.exec_block(s.orelse, Env(env))
         elif isinstance(s, A.While):
-            guard = 0
             while _truthy(self.eval(s.cond, env)):
                 self.exec_block(s.body, Env(env))
-                guard += 1
-                if guard > 5_000_000:
-                    raise DarsheshRuntimeError(s.line, "લૂપ ઘણો લાંબો ચાલ્યો — અટકાવ્યો.",
-                                               "શરત ક્યારે ખોટી થશે તે તપાસો.")
         elif isinstance(s, A.ForEach):
             seq = self.eval(s.iterable, env)
             if not isinstance(seq, (list, str, dict)):
@@ -119,6 +134,7 @@ class Interpreter:
 
     # ---------- expressions ----------
     def eval(self, e, env: Env):
+        self._tick(getattr(e, "line", 0))
         if isinstance(e, A.Number):
             return e.value
         if isinstance(e, A.String):
@@ -128,10 +144,7 @@ class Interpreter:
         if isinstance(e, A.Null):
             return None
         if isinstance(e, A.Name):
-            v = env.get(e.name, e.line)
-            if v == "BUILTIN_PRINT":
-                return v
-            return v
+            return env.get(e.name, e.line)
         if isinstance(e, A.ListLit):
             return [self.eval(i, env) for i in e.items]
         if isinstance(e, A.MapLit):
@@ -201,7 +214,7 @@ class Interpreter:
     def call(self, e: A.Call, env: Env):
         fn = env.get(e.name, e.line)
         args = [self.eval(a, env) for a in e.args]
-        if fn == "BUILTIN_PRINT":
+        if fn is PRINT:
             self.output(" ".join(_show(a) for a in args))
             return None
         if not isinstance(fn, UserFunc):
@@ -214,14 +227,23 @@ class Interpreter:
         inner = Env(fn.closure)
         for p, v in zip(fn.params, args):
             inner.declare(p, v)
+        self.call_depth += 1
+        if self.call_depth > self.MAX_CALL_DEPTH:
+            self.call_depth -= 1
+            raise DarsheshRuntimeError(e.line, "કામ ઘણું ઊંડું ગયું — અટકાવ્યું.",
+                                       "કામ પોતાને બોલાવે છે? તે તપાસો.")
         try:
             self.exec_block(fn.body, inner)
         except _Return as r:
             return r.value
+        finally:
+            self.call_depth -= 1
         return None
 
 
-def _show(v) -> str:
+def _show(v, depth: int = 0) -> str:
+    if depth > 40:
+        return "..."
     if v is None:
         return "શૂન્ય"
     if v is True:
@@ -231,7 +253,7 @@ def _show(v) -> str:
     if isinstance(v, float) and v.is_integer():
         return str(int(v))
     if isinstance(v, list):
-        return "[" + ", ".join(_show(i) for i in v) + "]"
+        return "[" + ", ".join(_show(i, depth + 1) for i in v) + "]"
     if isinstance(v, dict):
-        return "{" + ", ".join(f"{k}: {_show(x)}" for k, x in v.items()) + "}"
+        return "{" + ", ".join(f"{k}: {_show(x, depth + 1)}" for k, x in v.items()) + "}"
     return str(v)

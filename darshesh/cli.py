@@ -43,12 +43,20 @@ def main(argv=None) -> int:
     path = rest[0]
     try:
         source = _read(path)
+    except UnicodeDecodeError:
+        print(f"આ ફાઇલ UTF-8 માં નથી: {path}")
+        print("ફાઇલને UTF-8 માં સાચવો, પછી ફરી પ્રયત્ન કરો.")
+        return 2
     except OSError as e:
         print(f"ફાઇલ વાંચી ન શકાઈ: {path} ({e.strerror})")
         return 2
 
     engine = Engine()
-    result = engine.check(source, full=full)
+    try:
+        result = engine.check(source, full=full)
+    except RecursionError:
+        print("આ ફાઇલ ઘણી ઊંડી છે — ચકાસતા પહેલા લીટીઓ નાની કરો.")
+        return 2
 
     if not result.ok:
         print(format_issues(source, result.errors))
@@ -63,6 +71,9 @@ def main(argv=None) -> int:
     interp = Interpreter()
     try:
         interp.run(result.statements)
+    except RecursionError:
+        print("પ્રોગ્રામ ઘણું ઊંડું ગયું — અટકાવ્યો.")
+        return 1
     except DarsheshRuntimeError as e:
         print(format_issues(source, [e.as_issue()]))
         print(f"\n1 ભૂલ ચાલતી વખતે મળી (લીટી {e.line}).")

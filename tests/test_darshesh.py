@@ -137,3 +137,44 @@ class TestErrorEngine(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestHardening(unittest.TestCase):
+    """સુરક્ષા સમીક્ષામાં મળેલા કિસ્સા — દરેકે સાફ ગુજરાતી ભૂલ આપવી જોઈએ, Python crash નહીં."""
+
+    def test_deep_nesting_is_a_clean_error(self):
+        src = "લખો(" + "(" * 500 + "1" + ")" * 500 + ")\n"
+        res = Engine().check(src)
+        self.assertFalse(res.ok)
+        self.assertIn("ઊંડા", res.errors[0].message)
+
+    def test_huge_number_is_a_clean_error(self):
+        src = "લખો(" + "9" * 5000 + ")\n"
+        res = Engine().check(src)
+        self.assertFalse(res.ok)
+        self.assertIn("મોટી", res.errors[0].message)
+
+    def test_deep_recursion_stops(self):
+        src = "કામ ફ(અ) {\n    પાછું ફ(અ + 1)\n}\nલખો(ફ(1))\n"
+        res = Engine().check(src)
+        self.assertTrue(res.ok)
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            Interpreter().run(res.statements)
+        self.assertIn("ઊંડું", cm.exception.message)
+
+    def test_infinite_loop_stops(self):
+        src = "જ્યાં સુધી સાચું {\n}\n"
+        res = Engine().check(src)
+        self.assertTrue(res.ok)
+        interp = Interpreter()
+        interp.MAX_STEPS = 5000
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            interp.run(res.statements)
+        self.assertIn("અટકાવ્યો", cm.exception.message)
+
+    def test_print_sentinel_is_not_a_plain_string(self):
+        src = 'માનો લખો = "BUILTIN_PRINT"\nલખો("અ")\n'
+        res = Engine().check(src)
+        self.assertTrue(res.ok)
+        with self.assertRaises(DarsheshRuntimeError):
+            Interpreter().run(res.statements)
