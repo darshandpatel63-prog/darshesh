@@ -3,11 +3,11 @@
 var DarsheshLexer = (function () {
   "use strict";
 
-  var KEYWORDS = {
-    "માનો": 1, "જો": 1, "તો": 1, "નહીંતર": 1, "જ્યાં": 1, "સુધી": 1,
-    "દરેક": 1, "માટે": 1, "કામ": 1, "પાછું": 1, "વર્ગ": 1, "સાચું": 1,
-    "ખોટું": 1, "શૂન્ય": 1, "અને": 1, "અથવા": 1, "નહીં": 1
-  };
+  /* Object.create(null) — નહીંતર toString/constructor જેવા નામ પણ કીવર્ડ ગણાય */
+  var KEYWORDS = Object.create(null);
+  ["માનો", "જો", "તો", "નહીંતર", "જ્યાં", "સુધી", "દરેક", "માટે", "કામ",
+   "પાછું", "વર્ગ", "સાચું", "ખોટું", "શૂન્ય", "અને", "અથવા", "નહીં"
+  ].forEach(function (k) { KEYWORDS[k] = 1; });
 
   var ONE_CHAR_OPS = "+-*/%=<>(){}[],:";
   var ESCAPES = { "n": "\n", "t": "\t", '"': '"', "\\": "\\" };
@@ -521,7 +521,8 @@ var DarsheshParser = (function () {
 var DarsheshEngine = (function () {
   "use strict";
 
-  var BUILTINS = { "લખો": 1 };
+  var BUILTINS = Object.create(null);
+  BUILTINS["લખો"] = 1;
 
   function hashLine(s) {
     var h = 5381, i;
@@ -532,7 +533,7 @@ var DarsheshEngine = (function () {
   /* ---------- નામની ચકાસણી ---------- */
 
   function copyScope(scope) {
-    var out = {};
+    var out = Object.create(null);   /* toString/constructor નામ ચાલે નહીં */
     for (var k in scope) if (Object.prototype.hasOwnProperty.call(scope, k)) out[k] = true;
     return out;
   }
@@ -683,7 +684,10 @@ var DarsheshEngine = (function () {
         for (t = 0; t < toks.length; t++) {
           keep.push({ kind: toks[t].kind, value: toks[t].value, line: 0, col: toks[t].col });
         }
+        if (this.cacheSize === undefined) this.cacheSize = 0;
+        if (this.cacheSize > 5000) { this.cache = {}; this.cacheSize = 0; }  /* કેશ પર મર્યાદા */
         this.cache[h] = keep;
+        this.cacheSize++;
         reRead.push(idx);
         for (t = 0; t < r.errors.length; t++) {
           issues.push(r.errors[t]);

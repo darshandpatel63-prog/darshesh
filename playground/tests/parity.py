@@ -52,6 +52,7 @@ CASES = {
     "deep_nesting": 'લખો(' + '(' * 120 + '1' + ')' * 120 + ')\n',
     "huge_number": 'લખો(' + '9' * 70 + ')\n',
     "bad_char": 'લખો(1) @\n',
+    "prototype_names": 'લખો(toString)\nલખો(constructor)\n',
 }
 
 

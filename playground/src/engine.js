@@ -3,7 +3,8 @@
 var DarsheshEngine = (function () {
   "use strict";
 
-  var BUILTINS = { "લખો": 1 };
+  var BUILTINS = Object.create(null);
+  BUILTINS["લખો"] = 1;
 
   function hashLine(s) {
     var h = 5381, i;
@@ -14,7 +15,7 @@ var DarsheshEngine = (function () {
   /* ---------- નામની ચકાસણી ---------- */
 
   function copyScope(scope) {
-    var out = {};
+    var out = Object.create(null);   /* toString/constructor નામ ચાલે નહીં */
     for (var k in scope) if (Object.prototype.hasOwnProperty.call(scope, k)) out[k] = true;
     return out;
   }
@@ -165,7 +166,10 @@ var DarsheshEngine = (function () {
         for (t = 0; t < toks.length; t++) {
           keep.push({ kind: toks[t].kind, value: toks[t].value, line: 0, col: toks[t].col });
         }
+        if (this.cacheSize === undefined) this.cacheSize = 0;
+        if (this.cacheSize > 5000) { this.cache = {}; this.cacheSize = 0; }  /* કેશ પર મર્યાદા */
         this.cache[h] = keep;
+        this.cacheSize++;
         reRead.push(idx);
         for (t = 0; t < r.errors.length; t++) {
           issues.push(r.errors[t]);
