@@ -6,18 +6,10 @@ The bytecode VM (stage 2) will replace it; the language stays the same.
 from __future__ import annotations
 
 from . import ast_nodes as A
-from .engine import Issue
+from .errors import DarsheshRuntimeError
+from .ops import binop, show
 
-
-class DarsheshRuntimeError(Exception):
-    def __init__(self, line: int, message: str, hint: str | None = None):
-        super().__init__(message)
-        self.line = line
-        self.message = message
-        self.hint = hint
-
-    def as_issue(self) -> Issue:
-        return Issue(self.line, 1, self.message, self.hint, kind="ચાલાકી")
+_show = show
 
 
 class _Return(Exception):
@@ -161,55 +153,12 @@ class Interpreter:
             return self.call(e, env)
         raise DarsheshRuntimeError(getattr(e, "line", 0), "આ ભાગ હજુ બન્યો નથી.")
 
-    def _need_number(self, v, line, op):
-        if isinstance(v, bool) or not isinstance(v, (int, float)):
-            raise DarsheshRuntimeError(line, f"'{op}' માટે સંખ્યા જોઈએ.")
-
     def binop(self, e, env: Env):
         if e.op == "અને":
             return _truthy(self.eval(e.left, env)) and _truthy(self.eval(e.right, env))
         if e.op == "અથવા":
             return _truthy(self.eval(e.left, env)) or _truthy(self.eval(e.right, env))
-
-        left = self.eval(e.left, env)
-        right = self.eval(e.right, env)
-        op = e.op
-
-        if op == "+":
-            if isinstance(left, str) and isinstance(right, str):
-                return left + right
-            if isinstance(left, str) or isinstance(right, str):
-                raise DarsheshRuntimeError(e.line, "શબ્દ અને સંખ્યા ભેગા ન થાય.",
-                                           "બંનેને શબ્દ બનાવો કે બંને સંખ્યા રાખો.")
-            self._need_number(left, e.line, op)
-            self._need_number(right, e.line, op)
-            return left + right
-
-        if op in ("-", "*", "/", "%"):
-            self._need_number(left, e.line, op)
-            self._need_number(right, e.line, op)
-            if op == "-":
-                return left - right
-            if op == "*":
-                return left * right
-            if right == 0:
-                raise DarsheshRuntimeError(e.line, "શૂન્યથી ભાગ ન થાય.",
-                                           "ભાગ આપતા પહેલા ચકાસો કે સંખ્યા શૂન્ય નથી.")
-            return left / right if op == "/" else left % right
-
-        if op in ("==", "!="):
-            return (left == right) if op == "==" else (left != right)
-
-        if op in ("<", ">", "<=", ">="):
-            if isinstance(left, str) and isinstance(right, str):
-                pass
-            else:
-                self._need_number(left, e.line, op)
-                self._need_number(right, e.line, op)
-            return {"<": left < right, ">": left > right,
-                    "<=": left <= right, ">=": left >= right}[op]
-
-        raise DarsheshRuntimeError(e.line, f"'{op}' હજુ નથી.")
+        return binop(e.op, self.eval(e.left, env), self.eval(e.right, env), e.line)
 
     def call(self, e: A.Call, env: Env):
         fn = env.get(e.name, e.line)
@@ -239,21 +188,3 @@ class Interpreter:
         finally:
             self.call_depth -= 1
         return None
-
-
-def _show(v, depth: int = 0) -> str:
-    if depth > 40:
-        return "..."
-    if v is None:
-        return "શૂન્ય"
-    if v is True:
-        return "સાચું"
-    if v is False:
-        return "ખોટું"
-    if isinstance(v, float) and v.is_integer():
-        return str(int(v))
-    if isinstance(v, list):
-        return "[" + ", ".join(_show(i, depth + 1) for i in v) + "]"
-    if isinstance(v, dict):
-        return "{" + ", ".join(f"{k}: {_show(x, depth + 1)}" for k, x in v.items()) + "}"
-    return str(v)
