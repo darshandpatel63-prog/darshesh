@@ -59,7 +59,32 @@ class UnOp(Node):
 
 @dataclass
 class Call(Node):
+    callee: Node
+    args: list
+
+
+@dataclass
+class Member(Node):
+    object: Node
     name: str
+
+
+@dataclass
+class SetMember(Node):
+    object: Node
+    name: str
+    value: Node
+
+
+@dataclass
+class Class(Node):
+    name: str
+    methods: list
+
+
+@dataclass
+class New(Node):
+    class_name: str
     args: list
 
 

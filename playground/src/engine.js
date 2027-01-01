@@ -4,7 +4,7 @@ var DarsheshEngine = (function () {
   "use strict";
 
   var BUILTINS = Object.create(null);
-  BUILTINS["લખો"] = 1;
+  ["લખો", "લંબાઈ", "ઉમેરો", "કાઢો", "કી", "શબ્દ"].forEach(function (n) { BUILTINS[n] = 1; });
 
   function hashLine(s) {
     var h = 5381, i;
@@ -23,7 +23,7 @@ var DarsheshEngine = (function () {
   function collect(stmts, scope) {
     for (var i = 0; i < stmts.length; i++) {
       var s = stmts[i];
-      if (s.type === "Let" || s.type === "Func") scope[s.name] = true;
+      if (s.type === "Let" || s.type === "Func" || s.type === "Class") scope[s.name] = true;
     }
   }
 
@@ -83,12 +83,28 @@ var DarsheshEngine = (function () {
         checkExpr(e.operand, scope, errors, depth + 1);
         break;
       case "Call":
-        if (!scope[e.name]) {
-          errors.push({ line: e.line, col: 1,
-                        message: "'" + e.name + "' નામનું કામ (function) મળ્યું નથી.",
-                        hint: hintFor(e.name, scope) });
+        if (e.callee.type === "Name") {
+          if (!scope[e.callee.name]) {
+            errors.push({ line: e.line, col: 1,
+                          message: "'" + e.callee.name + "' નામનું કામ (function) મળ્યું નથી.",
+                          hint: hintFor(e.callee.name, scope) });
+          }
+        } else {
+          checkExpr(e.callee, scope, errors, depth + 1);
         }
         for (var i = 0; i < e.args.length; i++) checkExpr(e.args[i], scope, errors, depth + 1);
+        break;
+
+      case "Member":
+        checkExpr(e.object, scope, errors, depth + 1);
+        break;
+
+      case "New":
+        if (!scope[e.class_name]) {
+          errors.push({ line: e.line, col: 1,
+                        message: "'" + e.class_name + "' નામનો વર્ગ મળ્યો નથી.", hint: null });
+        }
+        for (var m = 0; m < e.args.length; m++) checkExpr(e.args[m], scope, errors, depth + 1);
         break;
       case "ListLit":
         for (var j = 0; j < e.items.length; j++) checkExpr(e.items[j], scope, errors, depth + 1);
@@ -127,6 +143,20 @@ var DarsheshEngine = (function () {
         checkBlock(s.body, sc2, errors);
         break;
       }
+      case "Class": {
+        for (var mi = 0; mi < s.methods.length; mi++) {
+          var m = s.methods[mi];
+          var sc3 = copyScope(scope);
+          for (var pi = 0; pi < m.params.length; pi++) sc3[m.params[pi]] = true;
+          sc3["સ્વ"] = true;
+          checkBlock(m.body, sc3, errors);
+        }
+        break;
+      }
+      case "SetMember":
+        checkExpr(s.object, scope, errors);
+        checkExpr(s.value, scope, errors);
+        break;
       case "Return":
         if (s.value) checkExpr(s.value, scope, errors);
         break;

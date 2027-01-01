@@ -145,11 +145,45 @@ class Parser:
                 return A.Return(t.line, None)
             return A.Return(t.line, self.expr())
         if t.kind == "KW" and t.value == "વર્ગ":
-            raise _Fail("વર્ગ (class) હજુ બન્યું નથી — તે તબક્કો 3 માં આવશે.", t,
-                        "અત્યારે કામ, જો, દરેક અને યાદી વાપરો.")
-        node = A.ExprStmt(t.line, self.expr())
+            return self.class_stmt()
+
+        expr = self.expr()
+        if self.check("OP", "="):
+            eq = self.advance()
+            value = self.expr()
+            self.end_of_statement()
+            if not isinstance(expr, A.Member):
+                raise _Fail("'=' ની ડાબે ફક્ત વસ્તુનો ભાગ લખાય (જેમ કે સ્વ.x).", eq)
+            return A.SetMember(expr.line, expr.object, expr.name, value)
+        node = A.ExprStmt(t.line, expr)
         self.end_of_statement()
         return node
+
+    def class_stmt(self):
+        kw = self.advance()
+        name = self.expect("NAME", None, "વર્ગનું નામ")
+        self.expect("OP", "{", "{")
+        methods = []
+        while True:
+            self.skip_newlines()
+            if self.check("OP", "}") or self.at_end():
+                break
+            if self.check("KW", "કામ"):
+                try:
+                    methods.append(self.func_stmt())
+                except _Fail as e:
+                    self.errors.append(ParseError(e.token.line, e.token.col, e.message, e.hint))
+                    self.recover()
+            else:
+                t = self.peek()
+                self.errors.append(ParseError(t.line, t.col, "વર્ગમાં ફક્ત કામ (method) લખાય.",
+                                              "દરેક ભાગને  કામ નામ() { }  માં લખો."))
+                self.recover()
+        if not self.check("OP", "}"):
+            t = self.peek()
+            raise _Fail("વર્ગ બંધ થયો નથી: } ખૂટે છે.", t, "વર્ગના અંતે } ઉમેરો.")
+        self.advance()
+        return A.Class(kw.line, name.value, methods)
 
     def end_of_statement(self) -> None:
         if self.check("NEWLINE"):
@@ -285,6 +319,28 @@ class Parser:
         return self.primary()
 
     def primary(self):
+        return self.postfix(self.primary_base())
+
+    def postfix(self, node):
+        while True:
+            if self.check("OP", "."):
+                self.advance()
+                name = self.expect("NAME", None, "વસ્તુનું નામ")
+                node = A.Member(node.line, node, name.value)
+            elif self.check("OP", "("):
+                self.advance()
+                args = []
+                if not self.check("OP", ")"):
+                    while True:
+                        args.append(self.expr())
+                        if not self.accept("OP", ","):
+                            break
+                self.expect("OP", ")", ")")
+                node = A.Call(node.line, node, args)
+            else:
+                return node
+
+    def primary_base(self):
         t = self.peek()
 
         if t.kind == "NUMBER":
@@ -305,17 +361,21 @@ class Parser:
 
         if t.kind == "NAME":
             self.advance()
+            return A.Name(t.line, t.value)
+
+        if t.kind == "KW" and t.value == "નવો":
+            self.advance()
+            name = self.expect("NAME", None, "વર્ગનું નામ")
+            args = []
             if self.check("OP", "("):
                 self.advance()
-                args = []
                 if not self.check("OP", ")"):
                     while True:
                         args.append(self.expr())
                         if not self.accept("OP", ","):
                             break
                 self.expect("OP", ")", ")")
-                return A.Call(t.line, t.value, args)
-            return A.Name(t.line, t.value)
+            return A.New(t.line, name.value, args)
 
         if t.kind == "OP" and t.value == "(":
             self.advance()

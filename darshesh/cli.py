@@ -11,14 +11,12 @@ import sys
 from .compiler import compile_program
 from .engine import Engine, format_issues
 from .errors import DarsheshRuntimeError
-from .interpreter import Interpreter
 from .vm import VM
 
 USAGE = """દર્શેશ 0.2.0 — ગુજરાતી પ્રોગ્રામિંગ ભાષા
 
 વપરાશ:
   python3 -m darshesh run   <ફાઇલ.દર્શ>   ફાઇલ ચલાવો (બાઇટકોડ VM)
-  python3 -m darshesh run --tree <ફાઇલ.દર્શ>   જૂનું ચલાવનારું યંત્ર વાપરો
   python3 -m darshesh check <ફાઇલ.દર્શ>   ફક્ત ભૂલો ચકાસો
   python3 -m darshesh check --full <ફાઇલ.દર્શ>   આખું ફરી વાંચો
   python3 -m darshesh dis   <ફાઇલ.દર્શ>   બાઇટકોડ છાપો
@@ -39,8 +37,7 @@ def main(argv=None) -> int:
 
     cmd, rest = args[0], args[1:]
     full = "--full" in rest
-    tree = "--tree" in rest
-    rest = [a for a in rest if a not in ("--full", "--tree")]
+    rest = [a for a in rest if a != "--full"]
 
     if cmd not in ("run", "check", "dis") or not rest:
         print(USAGE)
@@ -83,12 +80,9 @@ def main(argv=None) -> int:
         print(f"નામ: {code.names}")
         return 0
 
-    runner = Interpreter() if tree else VM()
+    runner = VM()
     try:
-        if tree:
-            runner.run(result.statements)
-        else:
-            runner.run(code)
+        runner.run(code)
     except RecursionError:
         print("પ્રોગ્રામ ઘણું ઊંડું ગયું — અટકાવ્યો.")
         return 1

@@ -567,6 +567,65 @@ const cases = [
       };
     },
   },
+  // 15 ── વર્ગ (class)
+  {
+    name: '15 class with બનાવો and a method',
+    run() {
+      const source = src(
+        'વર્ગ બિંદુ {',
+        '  કામ બનાવો(x, y) {',
+        '    સ્વ.x = x',
+        '    સ્વ.y = y',
+        '  }',
+        '  કામ અંતર() {',
+        '    પાછું સ્વ.x * સ્વ.x + સ્વ.y * સ્વ.y',
+        '  }',
+        '}',
+        'માનો બ = નવો બિંદુ(3, 4)',
+        'લખો(બ.x)',
+        'લખો(બ.અંતર())',
+      );
+      const { result, timedOut, thrown } = runGuarded(source);
+      if (timedOut) return { ok: false, details: [`engine did not finish in ${RUN_TIMEOUT_MS}ms`] };
+      if (thrown) return { ok: false, details: [`run() threw: ${thrown.message}`] };
+      const ok = !result.runtimeError && sameList(result.output, ['3', '25']);
+      return {
+        ok,
+        details: [
+          `output: ${showList(result.output)}   expected: ["3","25"]`,
+          `errors: ${showErrors(result.errors)}`,
+          `runtimeError: ${JSON.stringify(result.runtimeError)}`,
+        ],
+      };
+    },
+  },
+
+  // 16 ── લાઇબ્રેરી: લંબાઈ, ઉમેરો, કાઢો, કી, શબ્દ
+  {
+    name: '16 library: લંબાઈ / ઉમેરો / કાઢો / કી / શબ્દ',
+    run() {
+      const source = src(
+        'માનો ય = [1, 2, 3]',
+        'ઉમેરો(ય, 4)',
+        'લખો(લંબાઈ(ય))',
+        'લખો(કાઢો(ય, 1))',
+        'લખો(કી({અ: 1, બ: 2}))',
+        'લખો(શબ્દ(7) + "!")',
+      );
+      const { result, timedOut, thrown } = runGuarded(source);
+      if (timedOut) return { ok: false, details: [`engine did not finish in ${RUN_TIMEOUT_MS}ms`] };
+      if (thrown) return { ok: false, details: [`run() threw: ${thrown.message}`] };
+      const ok = !result.runtimeError && sameList(result.output, ['4', '2', '[અ, બ]', '7!']);
+      return {
+        ok,
+        details: [
+          `output: ${showList(result.output)}   expected: ["4","2","[અ, બ]","7!"]`,
+          `runtimeError: ${JSON.stringify(result.runtimeError)}`,
+        ],
+      };
+    },
+  },
+
 ];
 
 // ─────────────────────────────────────────────────────────────────────

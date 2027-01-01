@@ -17,7 +17,7 @@ from . import ast_nodes as A
 from .lexer import Token, lex_line
 from .parser import parse
 
-BUILTINS = {"લખો"}
+BUILTINS = {"લખો", "લંબાઈ", "ઉમેરો", "કાઢો", "કી", "શબ્દ"}
 
 
 @dataclass
@@ -50,7 +50,7 @@ class CheckResult:
 
 def _collect(stmts, scope: set) -> None:
     for s in stmts:
-        if isinstance(s, (A.Let, A.Func)):
+        if isinstance(s, (A.Let, A.Func, A.Class)):
             scope.add(s.name)
 
 
@@ -78,6 +78,12 @@ def _check_stmt(s, scope: set, errors: list) -> None:
         _check_block(s.body, scope | {s.var}, errors)
     elif isinstance(s, A.Func):
         _check_block(s.body, scope | set(s.params), errors)
+    elif isinstance(s, A.Class):
+        for m in s.methods:
+            _check_block(m.body, scope | set(m.params) | {"સ્વ"}, errors)
+    elif isinstance(s, A.SetMember):
+        _check_expr(s.object, scope, errors)
+        _check_expr(s.value, scope, errors)
     elif isinstance(s, A.Return) and s.value is not None:
         _check_expr(s.value, scope, errors)
 
@@ -102,11 +108,22 @@ def _check_expr(e, scope: set, errors: list, depth: int = 0) -> None:
     elif isinstance(e, A.UnOp):
         _check_expr(e.operand, scope, errors, depth + 1)
     elif isinstance(e, A.Call):
-        if e.name not in scope:
-            near = difflib.get_close_matches(e.name, sorted(scope), n=1, cutoff=0.5)
-            hint = f"શું તમે '{near[0]}' કહેવા માંગતા હતા?" if near else None
-            errors.append(Issue(e.line, 1, f"'{e.name}' નામનું કામ (function) મળ્યું નથી.",
-                                hint, kind="નામ"))
+        if isinstance(e.callee, A.Name):
+            if e.callee.name not in scope:
+                near = difflib.get_close_matches(e.callee.name, sorted(scope), n=1, cutoff=0.5)
+                hint = f"શું તમે '{near[0]}' કહેવા માંગતા હતા?" if near else None
+                errors.append(Issue(e.line, 1, f"'{e.callee.name}' નામનું કામ (function) મળ્યું નથી.",
+                                    hint, kind="નામ"))
+        else:
+            _check_expr(e.callee, scope, errors, depth + 1)
+        for a in e.args:
+            _check_expr(a, scope, errors, depth + 1)
+    elif isinstance(e, A.Member):
+        _check_expr(e.object, scope, errors, depth + 1)
+    elif isinstance(e, A.New):
+        if e.class_name not in scope:
+            errors.append(Issue(e.line, 1, f"'{e.class_name}' નામનો વર્ગ મળ્યો નથી.",
+                                None, kind="નામ"))
         for a in e.args:
             _check_expr(a, scope, errors, depth + 1)
     elif isinstance(e, A.ListLit):

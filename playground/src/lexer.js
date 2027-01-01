@@ -6,10 +6,10 @@ var DarsheshLexer = (function () {
   /* Object.create(null) — નહીંતર toString/constructor જેવા નામ પણ કીવર્ડ ગણાય */
   var KEYWORDS = Object.create(null);
   ["માનો", "જો", "તો", "નહીંતર", "જ્યાં", "સુધી", "દરેક", "માટે", "કામ",
-   "પાછું", "વર્ગ", "સાચું", "ખોટું", "શૂન્ય", "અને", "અથવા", "નહીં"
+   "પાછું", "વર્ગ", "સાચું", "ખોટું", "શૂન્ય", "અને", "અથવા", "નહીં", "નવો"
   ].forEach(function (k) { KEYWORDS[k] = 1; });
 
-  var ONE_CHAR_OPS = "+-*/%=<>(){}[],:";
+  var ONE_CHAR_OPS = "+-*/%=<>(){}[],:.";
   var ESCAPES = { "n": "\n", "t": "\t", '"': '"', "\\": "\\" };
 
   var RE_LETTER = /^\p{L}$/u;
@@ -22,6 +22,13 @@ var DarsheshLexer = (function () {
   function isNameChar(ch) { return ch === "_" || RE_LETTER.test(ch) || isDigit(ch) || isMark(ch); }
 
   /* ગુજરાતી અંક ૦-૯ (U+0AE6..U+0AEF) અને 0-9 બંને → ASCII અંક */
+  /* Python ના repr() જેવું જ — ભૂલનો સંદેશ બંને યંત્રમાં સરખો રહે */
+  function pyRepr(ch) {
+    if (ch === "'") return "\"'\"";
+    if (ch === '"') return "'\"'";
+    return "'" + ch + "'";
+  }
+
   function digitValue(ch) {
     var c = ch.charCodeAt(0);
     if (c >= 48 && c <= 57) return ch;
@@ -122,7 +129,7 @@ var DarsheshLexer = (function () {
 
       errors.push({
         line: lineNo, col: i + 1,
-        message: "આ ચિહ્ન કોડમાં ન ચાલે: '" + ch + "'",
+        message: "આ ચિહ્ન કોડમાં ન ચાલે: " + pyRepr(ch),
         hint: null
       });
       i++;

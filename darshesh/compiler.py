@@ -110,6 +110,23 @@ def _stmt(b: _Builder, s) -> None:
         b.emit("MAKE_FUNC", b.const(fb.build()), s.line)
         b.emit("STORE", b.name_idx(s.name), s.line)
 
+    elif isinstance(s, A.Class):
+        methods = {}
+        for m in s.methods:
+            mb = _Builder(m.name, m.params)
+            _block(mb, m.body)
+            mb.emit("PUSH", mb.const(None), m.line)
+            mb.emit("RET", None, m.line)
+            methods[m.name] = mb.build()
+        spec = {"name": s.name, "methods": methods}
+        b.emit("MAKE_CLASS", b.const(spec), s.line)
+        b.emit("STORE", b.name_idx(s.name), s.line)
+
+    elif isinstance(s, A.SetMember):
+        _expr(b, s.object)
+        _expr(b, s.value)
+        b.emit("SET", b.const(s.name), s.line)
+
     elif isinstance(s, A.Return):
         if s.value is None:
             b.emit("PUSH", b.const(None), s.line)
@@ -171,9 +188,27 @@ def _expr(b: _Builder, e) -> None:
             b.emit("BIN", e.op, e.line)
 
     elif isinstance(e, A.Call):
+        if isinstance(e.callee, A.Name):
+            for a in e.args:
+                _expr(b, a)
+            b.emit("CALL", (b.name_idx(e.callee.name), len(e.args)), e.line)
+        elif isinstance(e.callee, A.Member):
+            _expr(b, e.callee.object)
+            for a in e.args:
+                _expr(b, a)
+            b.emit("CALL_METHOD", (b.const(e.callee.name), len(e.args)), e.line)
+        else:
+            raise ValueError("આ પ્રકારનું કામ બોલાવી ન શકાય.")
+
+    elif isinstance(e, A.Member):
+        _expr(b, e.object)
+        b.emit("GET", b.const(e.name), e.line)
+
+    elif isinstance(e, A.New):
+        b.emit("LOAD", b.name_idx(e.class_name), e.line)
         for a in e.args:
             _expr(b, a)
-        b.emit("CALL", (b.name_idx(e.name), len(e.args)), e.line)
+        b.emit("NEW", len(e.args), e.line)
 
     else:  # pragma: no cover - defensive
         raise ValueError(f"આ ભાગ કમ્પાઇલ ન થાય: {e!r}")
