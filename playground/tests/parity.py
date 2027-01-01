@@ -1,0 +1,91 @@
+"""Python યંત્ર અને JS યંત્ર — એક જ પ્રોગ્રામ પર સરખું પરિણામ આપે છે?
+
+    python3 playground/tests/parity.py
+
+દરેક પ્રોગ્રામ Python (VM) થી અને Node (darshesh-core.js) થી ચલાવે છે,
+પછી આઉટપુટ, ભૂલો અને runtime ભૂલ સરખાવે છે.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, ROOT)
+
+from darshesh.compiler import compile_program          # noqa: E402
+from darshesh.engine import Engine                     # noqa: E402
+from darshesh.errors import DarsheshRuntimeError       # noqa: E402
+from darshesh.vm import VM                             # noqa: E402
+
+CASES = {
+    "hello": 'લખો("નમસ્તે દુનિયા")\n',
+    "if_else": ('માનો નામ = "દર્શન"\nજો નામ == "દર્શન" તો {\n'
+                '    લખો("નમસ્તે, " + નામ)\n} નહીંતર {\n    લખો("તમે કોણ?")\n}\n'),
+    "func_loop": ('કામ સરવાળો(અ, બ) {\n    પાછું અ + બ\n}\n'
+                  'દરેક આંક માટે [1, 2, 3] {\n    લખો(સરવાળો(આંક, 10))\n}\n'),
+    "while": ('માનો ગ = 0\nજ્યાં સુધી ગ < 3 {\n    લખો(ગ)\n'
+              '    માનો ગ = ગ + 1\n}\n'),
+    "values": 'લખો(સાચું)\nલખો(ખોટું)\nલખો(શૂન્ય)\nલખો(4 / 2)\nલખો([1, 2])\n',
+    "short_circuit": 'લખો(ખોટું અને 1 / 0)\nલખો(સાચું અથવા 1 / 0)\n',
+    "two_errors": ('માનો અ = 5\nલખો(અ + બ)\nલખો(ગ)\n'),
+    "syntax_error": ('લખો("નમસ્તે"\nલખો("બીજું")\n'),
+    "div_zero": 'લખો(1 / 0)\n',
+    "gujarati_digits": 'લખો(૪૨)\n',
+    "unknown_name": 'લખો(નામ્)\n',
+}
+
+
+def py_result(src: str) -> dict:
+    eng = Engine()
+    res = eng.check(src)
+    if not res.ok:
+        return {"output": [], "errors": [{"line": e.line, "message": e.message} for e in res.errors],
+                "runtimeError": None}
+    vm = VM()
+    try:
+        vm.run(compile_program(res.statements))
+    except DarsheshRuntimeError as e:
+        return {"output": vm.lines, "errors": [],
+                "runtimeError": {"line": e.line, "message": e.message}}
+    return {"output": vm.lines, "errors": [], "runtimeError": None}
+
+
+def js_result(src: str) -> dict:
+    with tempfile.NamedTemporaryFile("w", suffix=".દર્શ", delete=False, encoding="utf-8") as f:
+        f.write(src)
+        path = f.name
+    try:
+        p = subprocess.run(["node", os.path.join(HERE, "run_one.mjs"), path],
+                           capture_output=True, text=True, timeout=60)
+    finally:
+        os.unlink(path)
+    if p.returncode != 0:
+        return {"error": p.stderr.strip()[:300]}
+    return json.loads(p.stdout)
+
+
+def main() -> int:
+    core = os.path.join(HERE, "..", "darshesh-core.js")
+    if not os.path.exists(core):
+        print("darshesh-core.js હજુ નથી — પહેલા યંત્ર આવવું જોઈએ.")
+        return 2
+
+    bad = 0
+    for name, src in CASES.items():
+        a, b = py_result(src), js_result(src)
+        if a == b:
+            print(f"PASS  {name}")
+        else:
+            bad += 1
+            print(f"FAIL  {name}\n  python: {a}\n  js    : {b}")
+    print(f"\n{len(CASES) - bad}/{len(CASES)} સરખા")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

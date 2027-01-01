@@ -1,0 +1,183 @@
+/* દર્શેશ પ્લેબૉક્સ — બટન અને પેનલનું કામ. */
+(function () {
+  "use strict";
+
+  var editor = document.getElementById("editor");
+  var gutter = document.getElementById("gutter");
+  var btnRun = document.getElementById("btn-run");
+  var btnCheck = document.getElementById("btn-check");
+  var btnReread = document.getElementById("btn-reread");
+  var exampleSelect = document.getElementById("example-select");
+  var outputBox = document.getElementById("output");
+  var errorBox = document.getElementById("errors");
+  var statusBox = document.getElementById("status");
+
+  if (!editor || !outputBox || !errorBox) return;
+
+  var engineReady = (typeof Darshesh !== "undefined" && Darshesh && typeof Darshesh.run === "function");
+
+  /* ---------- નાના મદદગાર ---------- */
+
+  function setStatus(text) { statusBox.textContent = text || ""; }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+
+  function lineCount(text) { return text.split("\n").length; }
+
+  function drawGutter() {
+    var n = lineCount(editor.value);
+    var parts = [];
+    for (var i = 1; i <= n; i++) parts.push(i);
+    gutter.textContent = parts.join("\n");
+    gutter.scrollTop = editor.scrollTop;
+  }
+
+  function showOutput(lines) {
+    clear(outputBox);
+    if (!lines || !lines.length) return;
+    outputBox.textContent = lines.join("\n");
+  }
+
+  function errorBlock(errors, source) {
+    var srcLines = source.split("\n");
+    var frag = document.createDocumentFragment();
+
+    for (var i = 0; i < errors.length; i++) {
+      var e = errors[i];
+      var head = document.createElement("div");
+      head.className = "err-head";
+      head.textContent = "ભૂલ " + (i + 1) + "/" + errors.length +
+        " (લીટી " + e.line + "): " + e.message;
+      frag.appendChild(head);
+
+      if (e.line >= 1 && e.line <= srcLines.length) {
+        var code = document.createElement("div");
+        code.className = "err-code";
+        code.textContent = "  " + e.line + " | " + srcLines[e.line - 1];
+        frag.appendChild(code);
+      }
+
+      if (e.hint) {
+        var hint = document.createElement("div");
+        hint.className = "err-hint";
+        hint.textContent = "      સૂચન: " + e.hint;
+        frag.appendChild(hint);
+      }
+    }
+    return frag;
+  }
+
+  function showErrors(errors, source) {
+    clear(errorBox);
+    if (!errors || !errors.length) return;
+    errorBox.appendChild(errorBlock(errors, source));
+  }
+
+  /* ---------- બટનનું કામ ---------- */
+
+  function doRun() {
+    if (!engineReady) return;
+    var source = editor.value;
+    var res = Darshesh.run(source);
+
+    if (res.errors && res.errors.length) {
+      showOutput([]);
+      showErrors(res.errors, source);
+      setStatus(res.errors.length + " ભૂલ મળી — પહેલા એ સુધારો.");
+      return;
+    }
+
+    if (res.runtimeError) {
+      showOutput(res.output || []);
+      showErrors([res.runtimeError], source);
+      setStatus("ચાલતી વખતે ભૂલ મળી (લીટી " + res.runtimeError.line + ").");
+      return;
+    }
+
+    showErrors([], source);
+    showOutput(res.output || []);
+    setStatus("ચાલ્યું — " + (res.output ? res.output.length : 0) + " લીટી છાપાઈ.");
+  }
+
+  function doCheck() {
+    if (!engineReady) return;
+    var source = editor.value;
+    var res = Darshesh.check(source);
+
+    if (res.ok) {
+      showErrors([], source);
+      setStatus(res.reRead.length + " લીટી વંચાઈ, " + res.reused + " લીટી કેશમાંથી આવી. બધું બરાબર છે.");
+    } else {
+      showErrors(res.errors, source);
+      setStatus(res.errors.length + " ભૂલ મળી · " + res.reRead.length + " લીટી વંચાઈ, " +
+                res.reused + " લીટી કેશમાંથી આવી.");
+    }
+  }
+
+  function doReread() {
+    if (!engineReady) return;
+    var source = editor.value;
+    Darshesh.check(source);                 /* પહેલી વાર — કેશ ભરાય */
+    var res = Darshesh.check(source);       /* બીજી વાર — બધું કેશમાંથી */
+    showErrors(res.ok ? [] : res.errors, source);
+    setStatus("આખું ફરી વંચાયું — " + res.reRead.length + " લીટી વંચાઈ, " +
+              res.reused + " લીટી કેશમાંથી આવી.");
+  }
+
+  /* ---------- ઉદાહરણ ---------- */
+
+  function fillExamples() {
+    var list = (typeof DarsheshExamples !== "undefined" && DarsheshExamples) ? DarsheshExamples : [];
+    clear(exampleSelect);
+    for (var i = 0; i < list.length; i++) {
+      var opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent = list[i].name;
+      exampleSelect.appendChild(opt);
+    }
+    if (list.length) {
+      editor.value = list[0].code;
+      exampleSelect.value = "0";
+      drawGutter();
+    }
+  }
+
+  /* ---------- જોડાણ ---------- */
+
+  editor.addEventListener("input", drawGutter);
+  editor.addEventListener("scroll", function () { gutter.scrollTop = editor.scrollTop; });
+  window.addEventListener("resize", drawGutter);
+
+  editor.addEventListener("keydown", function (ev) {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
+      ev.preventDefault();
+      doRun();
+    }
+  });
+
+  exampleSelect.addEventListener("change", function () {
+    var list = (typeof DarsheshExamples !== "undefined" && DarsheshExamples) ? DarsheshExamples : [];
+    var picked = list[Number(exampleSelect.value)];
+    if (picked) {
+      editor.value = picked.code;
+      drawGutter();
+      showOutput([]);
+      showErrors([], "");
+      setStatus("");
+    }
+  });
+
+  btnRun.addEventListener("click", doRun);
+  btnCheck.addEventListener("click", doCheck);
+  btnReread.addEventListener("click", doReread);
+
+  if (!engineReady) {
+    setStatus("darshesh-core.js મળી નથી — પેજ સાથે એ જ ફોલ્ડરમાં ફાઇલ હોવી જોઈએ.");
+    btnRun.disabled = true;
+    btnCheck.disabled = true;
+    btnReread.disabled = true;
+  }
+
+  fillExamples();
+  drawGutter();
+  setStatus(engineReady ? "તૈયાર છે — ચલાવો દબાવો." : "");
+})();
