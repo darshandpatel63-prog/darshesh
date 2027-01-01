@@ -29,6 +29,7 @@
 | `examples.js` | ઉદાહરણના પ્રોગ્રામ |
 | `tests/test_core.mjs` | યંત્રની 14 ચકાસણી (Node થી) |
 | `tests/parity.py` | Python અને JS યંત્ર સરખું આઉટપુટ આપે છે તે ચકાસે |
+| `tests/test_ui.mjs` | પેજના બટન અને પેનલ (સાદા DOM નકલ સાથે) |
 | `build.py` | `src/*.js` ને `darshesh-core.js` માં જોડે |
 
 `darshesh-core.js` હાથે ન બદલો — `src/` માં બદલો, પછી `python3 playground/build.py` ચલાવો.
@@ -37,7 +38,8 @@
 
 ```bash
 node playground/tests/test_core.mjs     # 14/14
-python3 playground/tests/parity.py      # 11/11 Python સાથે સરખા
+node playground/tests/test_ui.mjs       # 9/9 — બટન, આઉટપુટ, ભૂલ પેનલ
+python3 playground/tests/parity.py      # 22/22 Python સાથે સરખા
 python3 -m unittest discover -s tests   # Python યંત્રના 31 ટેસ્ટ
 ```
 
