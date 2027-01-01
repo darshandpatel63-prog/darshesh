@@ -82,7 +82,14 @@ def _check_stmt(s, scope: set, errors: list) -> None:
         _check_expr(s.value, scope, errors)
 
 
-def _check_expr(e, scope: set, errors: list) -> None:
+MAX_EXPR_DEPTH = 200
+
+
+def _check_expr(e, scope: set, errors: list, depth: int = 0) -> None:
+    if depth > MAX_EXPR_DEPTH:
+        errors.append(Issue(e.line, 1, "આ અભિવ્યક્તિ ઘણી લાંબી છે (મર્યાદા 200).",
+                            "લીટીને નાના ટુકડામાં તોડો.", kind="રચના"))
+        return
     if isinstance(e, A.Name):
         if e.name not in scope:
             near = difflib.get_close_matches(e.name, sorted(scope), n=1, cutoff=0.5)
@@ -90,10 +97,10 @@ def _check_expr(e, scope: set, errors: list) -> None:
             errors.append(Issue(e.line, 1, f"'{e.name}' ક્યાંય બનાવ્યું નથી.", hint,
                                 kind="નામ"))
     elif isinstance(e, A.BinOp):
-        _check_expr(e.left, scope, errors)
-        _check_expr(e.right, scope, errors)
+        _check_expr(e.left, scope, errors, depth + 1)
+        _check_expr(e.right, scope, errors, depth + 1)
     elif isinstance(e, A.UnOp):
-        _check_expr(e.operand, scope, errors)
+        _check_expr(e.operand, scope, errors, depth + 1)
     elif isinstance(e, A.Call):
         if e.name not in scope:
             near = difflib.get_close_matches(e.name, sorted(scope), n=1, cutoff=0.5)
@@ -101,13 +108,13 @@ def _check_expr(e, scope: set, errors: list) -> None:
             errors.append(Issue(e.line, 1, f"'{e.name}' નામનું કામ (function) મળ્યું નથી.",
                                 hint, kind="નામ"))
         for a in e.args:
-            _check_expr(a, scope, errors)
+            _check_expr(a, scope, errors, depth + 1)
     elif isinstance(e, A.ListLit):
         for it in e.items:
-            _check_expr(it, scope, errors)
+            _check_expr(it, scope, errors, depth + 1)
     elif isinstance(e, A.MapLit):
         for _, v in e.pairs:
-            _check_expr(v, scope, errors)
+            _check_expr(v, scope, errors, depth + 1)
 
 
 def check_names(stmts) -> list:

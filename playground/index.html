@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="gu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>દર્શેશ — પ્લેબૉક્સ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="head">
+  <h1>દર્શેશ</h1>
+  <p class="tag">ગુજરાતીમાં કોડ લખો, ચલાવો, ભૂલો તરત જુઓ.</p>
+</header>
+
+<main>
+  <div class="toolbar">
+    <label class="pick">
+      <span class="sr-only">ઉદાહરણ</span>
+      <select id="example-select" aria-label="ઉદાહરણ પસંદ કરો"></select>
+    </label>
+    <div class="buttons">
+      <button id="btn-run" type="button" class="primary">ચલાવો</button>
+      <button id="btn-check" type="button">ચકાસો</button>
+      <button id="btn-reread" type="button">ફરી વાંચો</button>
+    </div>
+  </div>
+
+  <section class="editor-wrap">
+    <div id="gutter" class="gutter" aria-hidden="true">1</div>
+    <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off"
+              autocorrect="off" aria-label="દર્શેશ કોડ"></textarea>
+  </section>
+
+  <section class="panel">
+    <h2>આઉટપુટ</h2>
+    <div id="output" class="output" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <h2>ભૂલો</h2>
+    <div id="errors" class="errors"></div>
+  </section>
+
+  <div id="status" class="status" role="status"></div>
+</main>
+
+<footer class="foot">દર્શેશ 0.3 · બ્રાઉઝર પ્લેબૉક્સ</footer>
+
+<script src="darshesh-core.js"></script>
+<script src="examples.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
