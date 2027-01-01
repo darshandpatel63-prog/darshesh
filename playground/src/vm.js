@@ -5,7 +5,6 @@ var DarsheshVM = (function () {
 
   var MAX_STEPS = 2000000;
   var MAX_CALL_DEPTH = 80;
-  var PRINT = { print: true };
 
   function DarsheshRuntimeError(line, message, hint) {
     this.line = line;
@@ -118,13 +117,88 @@ var DarsheshVM = (function () {
     return String(v);
   }
 
+  /* ---------- ભાષાનાં પોતાનાં કામ (builtins) ---------- */
+
+  function Builtin(name, fn) { this.name = name; this.fn = fn; }
+
+  function need(args, n, line, name) {
+    if (args.length !== n) {
+      throw new DarsheshRuntimeError(line, "'" + name + "' ને " + n + " દલીલ જોઈએ, પણ " + args.length + " મળી.",
+                                     "દલીલોની સંખ્યા મેળવો.");
+    }
+  }
+
+  var BUILTINS = {
+    "લખો": function (vm, args) {
+      var parts = [];
+      for (var i = 0; i < args.length; i++) parts.push(show(args[i]));
+      vm.printer(parts.join(" "));
+      return null;
+    },
+    "લંબાઈ": function (vm, args, line) {
+      need(args, 1, line, "લંબાઈ");
+      var v = args[0];
+      if (Array.isArray(v) || typeof v === "string" || (v && typeof v === "object")) {
+        if (typeof v === "string") return Array.from(v).length;
+        if (Array.isArray(v)) return v.length;
+        return Object.keys(v).length;
+      }
+      throw new DarsheshRuntimeError(line, "લંબાઈ ફક્ત યાદી, શબ્દ કે કોષ્ટક પર ચાલે.");
+    },
+    "ઉમેરો": function (vm, args, line) {
+      need(args, 2, line, "ઉમેરો");
+      if (!Array.isArray(args[0])) {
+        throw new DarsheshRuntimeError(line, "ઉમેરો ને પહેલી દલીલ યાદી જોઈએ.");
+      }
+      args[0].push(args[1]);
+      return args[0];
+    },
+    "કાઢો": function (vm, args, line) {
+      need(args, 2, line, "કાઢો");
+      var seq = args[0], i = args[1];
+      if (!(Array.isArray(seq) || typeof seq === "string") || typeof i !== "number" || i !== Math.floor(i)) {
+        throw new DarsheshRuntimeError(line, "કાઢો(યાદી, ક્રમાંક) જોઈએ.");
+      }
+      var arr = typeof seq === "string" ? Array.from(seq) : seq;
+      if (i < 0 || i >= arr.length) {
+        throw new DarsheshRuntimeError(line, "આ ક્રમાંક યાદીમાં નથી.", "ક્રમાંક 0 થી શરૂ થાય છે.");
+      }
+      return arr[i];
+    },
+    "કી": function (vm, args, line) {
+      need(args, 1, line, "કી");
+      if (!args[0] || typeof args[0] !== "object") {
+        throw new DarsheshRuntimeError(line, "કી ફક્ત કોષ્ટક પર ચાલે.");
+      }
+      return Object.keys(args[0]);
+    },
+    "શબ્દ": function (vm, args, line) {
+      need(args, 1, line, "શબ્દ");
+      return show(args[0]);
+    }
+  };
+
+  /* ---------- વર્ગ અને વસ્તુ ---------- */
+
+  function ClassObj(name, methods, env) {
+    this.name = name;
+    this.methods = methods;
+    this.env = env;
+  }
+
+  function Instance(cls) {
+    this.cls = cls;
+    this.fields = Object.create(null);
+  }
+
   /* ---------- ફ્રેમ ---------- */
 
-  function Frame(code, env) {
+  function Frame(code, env, ctor) {
     this.code = code;
     this.ip = 0;
     this.env = env;
     this.stack = [];
+    this.ctor = !!ctor;
   }
 
   function Closure(code, env) {
@@ -152,7 +226,12 @@ var DarsheshVM = (function () {
       : function (s) { outLines.push(s); };
 
     var globals = new Env(null);
-    globals.declare("લખો", PRINT);
+    for (var bname in BUILTINS) {
+      if (Object.prototype.hasOwnProperty.call(BUILTINS, bname)) {
+        globals.declare(bname, new Builtin(bname, BUILTINS[bname]));
+      }
+    }
+    var vm = { printer: printer };
 
     var frames = [new Frame(code, globals)];
     var steps = 0;
@@ -273,17 +352,104 @@ var DarsheshVM = (function () {
             f.stack.push(new Closure(f.code.consts[arg], f.env));
             break;
 
+          case "MAKE_CLASS": {
+            var spec = f.code.consts[arg];
+            f.stack.push(new ClassObj(spec.name, spec.methods, f.env));
+            break;
+          }
+
+          case "NEW": {
+            var argc2 = arg;
+            var ctorArgs = argc2 ? f.stack.splice(f.stack.length - argc2, argc2) : [];
+            var cls = f.stack.pop();
+            if (!(cls instanceof ClassObj)) {
+              throw new DarsheshRuntimeError(line, "'નવો' પછી વર્ગનું નામ જોઈએ.");
+            }
+            var inst = new Instance(cls);
+            f.stack.push(inst);
+            var ctor = cls.methods["બનાવો"];
+            if (ctor) {
+              if (ctorArgs.length !== ctor.params.length) {
+                throw new DarsheshRuntimeError(
+                  line,
+                  "'" + cls.name + "' ના બનાવો ને " + ctor.params.length + " દલીલ જોઈએ, પણ " + ctorArgs.length + " મળી.",
+                  "દલીલોની સંખ્યા મેળવો.");
+              }
+              if (frames.length >= MAX_CALL_DEPTH) {
+                throw new DarsheshRuntimeError(line, "કામ ઘણું ઊંડું ગયું — અટકાવ્યું.",
+                                               "કામ પોતાને બોલાવે છે? તે તપાસો.");
+              }
+              var cenv = new Env(cls.env);
+              cenv.declare("સ્વ", inst);
+              for (var cp = 0; cp < ctor.params.length; cp++) cenv.declare(ctor.params[cp], ctorArgs[cp]);
+              frames.push(new Frame(ctor, cenv, true));
+            }
+            break;
+          }
+
+          case "GET": {
+            var gname = f.code.consts[arg];
+            var gobj = f.stack.pop();
+            if (!(gobj instanceof Instance)) {
+              throw new DarsheshRuntimeError(line, "'.' ફક્ત વસ્તુ (object) પર ચાલે.");
+            }
+            if (gname in gobj.fields) {
+              f.stack.push(gobj.fields[gname]);
+            } else if (gobj.cls.methods[gname]) {
+              throw new DarsheshRuntimeError(line, "'" + gname + "' એ કામ છે — કૌંસ સાથે બોલાવો: વસ્તુ." + gname + "()");
+            } else {
+              throw new DarsheshRuntimeError(line, "'" + gobj.cls.name + "' માં '" + gname + "' નથી.");
+            }
+            break;
+          }
+
+          case "SET": {
+            var sname = f.code.consts[arg];
+            var svalue = f.stack.pop();
+            var sobj = f.stack.pop();
+            if (!(sobj instanceof Instance)) {
+              throw new DarsheshRuntimeError(line, "'.' થી ફક્ત વસ્તુમાં કિંમત મુકાય.");
+            }
+            sobj.fields[sname] = svalue;
+            break;
+          }
+
+          case "CALL_METHOD": {
+            var mname = f.code.consts[arg[0]];
+            var margc = arg[1];
+            var margs = margc ? f.stack.splice(f.stack.length - margc, margc) : [];
+            var mobj = f.stack.pop();
+            if (!(mobj instanceof Instance)) {
+              throw new DarsheshRuntimeError(line, "આ પ્રકારની વસ્તુ પર કામ ન ચાલે.");
+            }
+            var meth = mobj.cls.methods[mname];
+            if (!meth) {
+              throw new DarsheshRuntimeError(line, "'" + mobj.cls.name + "' માં '" + mname + "' નામનું કામ નથી.");
+            }
+            if (margs.length !== meth.params.length) {
+              throw new DarsheshRuntimeError(line,
+                "'" + mname + "' ને " + meth.params.length + " દલીલ જોઈએ, પણ " + margs.length + " મળી.",
+                "દલીલોની સંખ્યા મેળવો.");
+            }
+            if (frames.length >= MAX_CALL_DEPTH) {
+              throw new DarsheshRuntimeError(line, "કામ ઘણું ઊંડું ગયું — અટકાવ્યું.",
+                                             "કામ પોતાને બોલાવે છે? તે તપાસો.");
+            }
+            var menv = new Env(mobj.cls.env);
+            menv.declare("સ્વ", mobj);
+            for (var mp = 0; mp < meth.params.length; mp++) menv.declare(meth.params[mp], margs[mp]);
+            frames.push(new Frame(meth, menv));
+            break;
+          }
+
           case "CALL": {
             var nameIdx = arg[0], argc = arg[1];
             var name = f.code.names[nameIdx];
             var fn = f.env.get(name, line);
             var args = argc ? f.stack.splice(f.stack.length - argc, argc) : [];
 
-            if (fn === PRINT) {
-              var parts = [];
-              for (var a = 0; a < args.length; a++) parts.push(show(args[a]));
-              printer(parts.join(" "));
-              f.stack.push(null);
+            if (fn instanceof Builtin) {
+              f.stack.push(fn.fn(vm, args, line));
             } else if (fn instanceof Closure) {
               if (args.length !== fn.code.params.length) {
                 throw new DarsheshRuntimeError(
@@ -309,7 +475,7 @@ var DarsheshVM = (function () {
           case "RET": {
             var rv = f.stack.length ? f.stack.pop() : null;
             frames.pop();
-            if (frames.length) frames[frames.length - 1].stack.push(rv);
+            if (frames.length && !f.ctor) frames[frames.length - 1].stack.push(rv);
             break;
           }
 

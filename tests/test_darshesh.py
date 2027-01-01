@@ -1,9 +1,11 @@
 """દર્શેશ સ્ટેજ 1 ની ચકાસણી (tests).  ચલાવો: python3 -m unittest discover -s tests"""
 import unittest
 
+from darshesh.compiler import compile_program
 from darshesh.engine import Engine, format_issues
-from darshesh.interpreter import DarsheshRuntimeError, Interpreter
+from darshesh.errors import DarsheshRuntimeError
 from darshesh.lexer import lex_line
+from darshesh.vm import VM
 
 
 def run(src: str):
@@ -11,9 +13,9 @@ def run(src: str):
     res = eng.check(src)
     if not res.ok:
         raise AssertionError(format_issues(src, res.errors))
-    interp = Interpreter()
-    interp.run(res.statements)
-    return interp.lines
+    vm = VM()
+    vm.run(compile_program(res.statements))
+    return vm.lines
 
 
 class TestLexer(unittest.TestCase):
@@ -159,17 +161,17 @@ class TestHardening(unittest.TestCase):
         res = Engine().check(src)
         self.assertTrue(res.ok)
         with self.assertRaises(DarsheshRuntimeError) as cm:
-            Interpreter().run(res.statements)
+            VM().run(compile_program(res.statements))
         self.assertIn("ઊંડું", cm.exception.message)
 
     def test_infinite_loop_stops(self):
         src = "જ્યાં સુધી સાચું {\n}\n"
         res = Engine().check(src)
         self.assertTrue(res.ok)
-        interp = Interpreter()
-        interp.MAX_STEPS = 5000
+        vm = VM()
+        vm.MAX_STEPS = 5000
         with self.assertRaises(DarsheshRuntimeError) as cm:
-            interp.run(res.statements)
+            vm.run(compile_program(res.statements))
         self.assertIn("અટકાવ્યો", cm.exception.message)
 
     def test_print_sentinel_is_not_a_plain_string(self):
@@ -177,16 +179,12 @@ class TestHardening(unittest.TestCase):
         res = Engine().check(src)
         self.assertTrue(res.ok)
         with self.assertRaises(DarsheshRuntimeError):
-            Interpreter().run(res.statements)
+            VM().run(compile_program(res.statements))
 
 
 # ---------------------------------------------------------------------------
 # તબક્કો 2 — બાઇટકોડ VM
 # ---------------------------------------------------------------------------
-
-from darshesh.compiler import compile_program
-from darshesh.vm import VM
-
 
 def run_vm(src: str):
     eng = Engine()
@@ -219,7 +217,7 @@ class TestVM(unittest.TestCase):
                'દરેક આંક માટે [1, 2, 3] {\n    લખો(સરવાળો(આંક, 10))\n}\n')
         self.assertEqual(run_vm(src), ["11", "12", "13"])
 
-    def test_matches_the_tree_walker(self):
+    def test_programs_still_run(self):
         for src in PARITY_PROGRAMS:
             with self.subTest(src=src[:30]):
                 self.assertEqual(run_vm(src), run(src))
@@ -270,3 +268,107 @@ class TestLongExpressions(unittest.TestCase):
         res = Engine().check(src)
         self.assertFalse(res.ok)
         self.assertIn("લાંબી", res.errors[0].message)
+
+
+# ---------------------------------------------------------------------------
+# તબક્કો 4 — વર્ગ (class) અને લાઇબ્રેરી
+# ---------------------------------------------------------------------------
+
+class TestClasses(unittest.TestCase):
+    def test_class_with_constructor_and_method(self):
+        src = ('વર્ગ બિંદુ {\n'
+               '    કામ બનાવો(x, y) {\n'
+               '        સ્વ.x = x\n'
+               '        સ્વ.y = y\n'
+               '    }\n'
+               '    કામ અંતર() {\n'
+               '        પાછું સ્વ.x * સ્વ.x + સ્વ.y * સ્વ.y\n'
+               '    }\n'
+               '}\n'
+               'માનો બ = નવો બિંદુ(3, 4)\n'
+               'લખો(બ.x)\n'
+               'લખો(બ.અંતર())\n')
+        self.assertEqual(run(src), ["3", "25"])
+
+    def test_two_instances_are_independent(self):
+        src = ('વર્ગ ડબ્બો {\n'
+               '    કામ બનાવો(v) {\n'
+               '        સ્વ.v = v\n'
+               '    }\n'
+               '    કામ વધારો() {\n'
+               '        માનો જૂનું = સ્વ.v\n'
+               '        સ્વ.v = જૂનું + 1\n'
+               '        પાછું સ્વ.v\n'
+               '    }\n'
+               '}\n'
+               'માનો અ = નવો ડબ્બો(10)\n'
+               'માનો બ = નવો ડબ્બો(100)\n'
+               'લખો(અ.વધારો())\n'
+               'લખો(બ.વધારો())\n'
+               'લખો(અ.v)\n')
+        self.assertEqual(run(src), ["11", "101", "11"])
+
+    def test_method_calls_another_method(self):
+        src = ('વર્ગ ગણક {\n'
+               '    કામ બમણું(x) {\n'
+               '        પાછું x * 2\n'
+               '    }\n'
+               '    કામ ચાર(x) {\n'
+               '        પાછું સ્વ.બમણું(સ્વ.બમણું(x))\n'
+               '    }\n'
+               '}\n'
+               'લખો((નવો ગણક()).ચાર(3))\n')
+        self.assertEqual(run(src), ["12"])
+
+    def test_unknown_member_is_a_clean_error(self):
+        src = ('વર્ગ ડબ્બો {\n'
+               '    કામ બનાવો() {\n'
+               '        સ્વ.v = 1\n'
+               '    }\n'
+               '}\n'
+               'માનો ડ = નવો ડબ્બો()\n'
+               'લખો(ડ.નામ)\n')
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run(src)
+        self.assertIn("નથી", cm.exception.message)
+
+    def test_new_unknown_class_is_a_name_error(self):
+        res = Engine().check("માનો x = નવો નકલી()\n")
+        self.assertFalse(res.ok)
+        self.assertIn("વર્ગ", res.errors[0].message)
+
+    def test_assignment_to_plain_name_is_rejected(self):
+        res = Engine().check("માનો x = 1\nx = 2\n")
+        self.assertFalse(res.ok)
+
+    def test_class_body_only_takes_methods(self):
+        res = Engine().check("વર્ગ અ {\n    માનો x = 1\n}\n")
+        self.assertFalse(res.ok)
+        self.assertIn("કામ", res.errors[0].message)
+
+
+class TestLibrary(unittest.TestCase):
+    def test_list_helpers(self):
+        src = ('માનો ય = [1, 2, 3]\n'
+               'લખો(લંબાઈ(ય))\n'
+               'ઉમેરો(ય, 4)\n'
+               'લખો(લંબાઈ(ય))\n'
+               'લખો(કાઢો(ય, 2))\n'
+               'લખો(ય)\n')
+        self.assertEqual(run(src), ["3", "4", "3", "[1, 2, 3, 4]"])
+
+    def test_map_keys_and_string(self):
+        src = ('માનો ક = {નામ: "દર્શન", ઉંમર: 20}\n'
+               'લખો(લંબાઈ(ક))\n'
+               'લખો(કી(ક))\n'
+               'લખો(શબ્દ(42) + "!")\n')
+        self.assertEqual(run(src), ["2", "[નામ, ઉંમર]", "42!"])
+
+    def test_out_of_range_is_a_clean_error(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run("લખો(કાઢો([1, 2], 5))")
+        self.assertIn("ક્રમાંક", cm.exception.message)
+
+    def test_length_of_number_is_a_clean_error(self):
+        with self.assertRaises(DarsheshRuntimeError):
+            run("લખો(લંબાઈ(5))")

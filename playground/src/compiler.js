@@ -110,6 +110,27 @@ var DarsheshCompiler = (function () {
         b.emit("STORE", b.nameIdx(s.name), s.line);
         break;
 
+      case "Class": {
+        var methods = {};
+        for (var mi = 0; mi < s.methods.length; mi++) {
+          var m = s.methods[mi];
+          var mb = new Builder(m.name, m.params);
+          block(mb, m.body);
+          mb.emit("PUSH", mb.const(null), m.line);
+          mb.emit("RET", null, m.line);
+          methods[m.name] = mb.build();
+        }
+        b.emit("MAKE_CLASS", b.const({ name: s.name, methods: methods }), s.line);
+        b.emit("STORE", b.nameIdx(s.name), s.line);
+        break;
+      }
+
+      case "SetMember":
+        expr(b, s.object);
+        expr(b, s.value);
+        b.emit("SET", b.const(s.name), s.line);
+        break;
+
       case "Return":
         if (s.value === null || s.value === undefined) {
           b.emit("PUSH", b.const(null), s.line);
@@ -187,8 +208,27 @@ var DarsheshCompiler = (function () {
         break;
 
       case "Call":
+        if (e.callee.type === "Name") {
+          for (i = 0; i < e.args.length; i++) expr(b, e.args[i]);
+          b.emit("CALL", [b.nameIdx(e.callee.name), e.args.length], e.line);
+        } else if (e.callee.type === "Member") {
+          expr(b, e.callee.object);
+          for (i = 0; i < e.args.length; i++) expr(b, e.args[i]);
+          b.emit("CALL_METHOD", [b.const(e.callee.name), e.args.length], e.line);
+        } else {
+          throw new Error("આ પ્રકારનું કામ બોલાવી ન શકાય.");
+        }
+        break;
+
+      case "Member":
+        expr(b, e.object);
+        b.emit("GET", b.const(e.name), e.line);
+        break;
+
+      case "New":
+        b.emit("LOAD", b.nameIdx(e.class_name), e.line);
         for (i = 0; i < e.args.length; i++) expr(b, e.args[i]);
-        b.emit("CALL", [b.nameIdx(e.name), e.args.length], e.line);
+        b.emit("NEW", e.args.length, e.line);
         break;
 
       default:

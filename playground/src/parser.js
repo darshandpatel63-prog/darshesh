@@ -133,13 +133,53 @@ var DarsheshParser = (function () {
       }
       return { type: "Return", line: t.line, value: this.expr() };
     }
-    if (t.kind === "KW" && t.value === "વર્ગ") {
-      throw new Fail("વર્ગ (class) હજુ બન્યું નથી — તે આગળના તબક્કામાં આવશે.", t,
-                     "અત્યારે કામ, જો, દરેક અને યાદી વાપરો.");
+    if (t.kind === "KW" && t.value === "વર્ગ") return this.classStmt();
+
+    var expr = this.expr();
+    if (this.check("OP", "=")) {
+      var eq = this.advance();
+      var value = this.expr();
+      this.endOfStatement();
+      if (expr.type !== "Member") {
+        throw new Fail("'=' ની ડાબે ફક્ત વસ્તુનો ભાગ લખાય (જેમ કે સ્વ.x).", eq);
+      }
+      return { type: "SetMember", line: expr.line, object: expr.object, name: expr.name, value: value };
     }
-    var node = { type: "ExprStmt", line: t.line, expr: this.expr() };
+    var node = { type: "ExprStmt", line: t.line, expr: expr };
     this.endOfStatement();
     return node;
+  };
+
+  Parser.prototype.classStmt = function () {
+    var kw = this.advance();
+    var name = this.expect("NAME", undefined, "વર્ગનું નામ");
+    this.expect("OP", "{", "{");
+    var methods = [];
+    while (true) {
+      this.skipNewlines();
+      if (this.check("OP", "}") || this.atEnd()) break;
+      if (this.check("KW", "કામ")) {
+        try {
+          methods.push(this.funcStmt());
+        } catch (e) {
+          if (!(e instanceof Fail)) throw e;
+          this.errors.push({ line: e.token.line, col: e.token.col, message: e.message, hint: e.hint });
+          this.recover();
+        }
+      } else {
+        var t = this.peek();
+        this.errors.push({ line: t.line, col: t.col,
+                           message: "વર્ગમાં ફક્ત કામ (method) લખાય.",
+                           hint: "દરેક ભાગને  કામ નામ() { }  માં લખો." });
+        this.recover();
+      }
+    }
+    if (!this.check("OP", "}")) {
+      var t2 = this.peek();
+      throw new Fail("વર્ગ બંધ થયો નથી: } ખૂટે છે.", t2, "વર્ગના અંતે } ઉમેરો.");
+    }
+    this.advance();
+    return { type: "Class", line: kw.line, name: name.value, methods: methods };
   };
 
   Parser.prototype.endOfStatement = function () {
@@ -300,6 +340,33 @@ var DarsheshParser = (function () {
   };
 
   Parser.prototype.primary = function () {
+    return this.postfix(this.primaryBase());
+  };
+
+  Parser.prototype.postfix = function (node) {
+    while (true) {
+      if (this.check("OP", ".")) {
+        this.advance();
+        var name = this.expect("NAME", undefined, "વસ્તુનું નામ");
+        node = { type: "Member", line: node.line, object: node, name: name.value };
+      } else if (this.check("OP", "(")) {
+        this.advance();
+        var args = [];
+        if (!this.check("OP", ")")) {
+          while (true) {
+            args.push(this.expr());
+            if (!this.accept("OP", ",")) break;
+          }
+        }
+        this.expect("OP", ")", ")");
+        node = { type: "Call", line: node.line, callee: node, args: args };
+      } else {
+        return node;
+      }
+    }
+  };
+
+  Parser.prototype.primaryBase = function () {
     var t = this.peek();
 
     if (t.kind === "NUMBER") { this.advance(); return { type: "Number", line: t.line, value: t.value }; }
@@ -310,19 +377,24 @@ var DarsheshParser = (function () {
 
     if (t.kind === "NAME") {
       this.advance();
+      return { type: "Name", line: t.line, name: t.value };
+    }
+
+    if (t.kind === "KW" && t.value === "નવો") {
+      this.advance();
+      var cname = this.expect("NAME", undefined, "વર્ગનું નામ");
+      var cargs = [];
       if (this.check("OP", "(")) {
         this.advance();
-        var args = [];
         if (!this.check("OP", ")")) {
           while (true) {
-            args.push(this.expr());
+            cargs.push(this.expr());
             if (!this.accept("OP", ",")) break;
           }
         }
         this.expect("OP", ")", ")");
-        return { type: "Call", line: t.line, name: t.value, args: args };
       }
-      return { type: "Name", line: t.line, name: t.value };
+      return { type: "New", line: t.line, class_name: cname.value, args: cargs };
     }
 
     if (t.kind === "OP" && t.value === "(") {
