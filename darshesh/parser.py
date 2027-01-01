@@ -30,10 +30,13 @@ class _Fail(Exception):
 
 
 class Parser:
+    MAX_DEPTH = 100
+
     def __init__(self, tokens: list[Token]):
         self.toks = tokens
         self.i = 0
         self.errors: list[ParseError] = []
+        self.depth = 0
 
     # ---------- helpers ----------
     def peek(self, k: int = 0) -> Token:
@@ -215,8 +218,19 @@ class Parser:
         return A.Func(kw.line, name.value, params, body)
 
     # ---------- expressions ----------
+    def _enter(self) -> None:
+        self.depth += 1
+        if self.depth > self.MAX_DEPTH:
+            self.depth -= 1
+            raise _Fail("કૌંસ કે ઓપરેટર ઘણા ઊંડા છે (મર્યાદા 100).", self.peek(),
+                        "આ લીટીને નાના ટુકડામાં તોડો.")
+
     def expr(self):
-        return self.or_expr()
+        self._enter()
+        try:
+            return self.or_expr()
+        finally:
+            self.depth -= 1
 
     def or_expr(self):
         node = self.and_expr()
@@ -254,6 +268,13 @@ class Parser:
         return node
 
     def unary(self):
+        self._enter()
+        try:
+            return self._unary()
+        finally:
+            self.depth -= 1
+
+    def _unary(self):
         t = self.peek()
         if t.kind == "OP" and t.value == "-":
             self.advance()

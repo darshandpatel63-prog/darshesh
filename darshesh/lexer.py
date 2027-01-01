@@ -106,6 +106,11 @@ def lex_line(line: str, line_no: int) -> tuple[list[Token], list[LexError]]:
                 j += 1
                 while j < n and line[j].isdigit():
                     j += 1
+            if j - i > 60:                 # Python 3.12 int() લિમિટથી બચો
+                errors.append(LexError(line_no, i + 1,
+                                       "સંખ્યા ઘણી મોટી છે (60 અંકથી વધુ ન ચાલે)."))
+                i = j
+                continue
             raw = "".join(_digit_value(c) if c.isdigit() else c for c in line[i:j])
             value = float(raw) if is_float else int(raw)
             tokens.append(Token("NUMBER", value, line_no, i + 1))
