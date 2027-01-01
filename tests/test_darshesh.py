@@ -260,3 +260,13 @@ class TestVM(unittest.TestCase):
                'કામ ફ(અ) {\n    પાછું જોડ(જોડ(અ))\n}\n'
                'લખો(ફ(1))\n')
         self.assertEqual(run_vm(src), ["3"])
+
+
+class TestLongExpressions(unittest.TestCase):
+    """ખૂબ લાંબી સાંકળ (1+1+1+...) પર સાફ ભૂલ — Python RecursionError નહીં."""
+
+    def test_long_chain_is_a_clean_error(self):
+        src = "લખો(" + "1+" * 400 + "1)\n"
+        res = Engine().check(src)
+        self.assertFalse(res.ok)
+        self.assertIn("લાંબી", res.errors[0].message)

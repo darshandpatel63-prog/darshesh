@@ -53,6 +53,7 @@ CASES = {
     "huge_number": 'લખો(' + '9' * 70 + ')\n',
     "bad_char": 'લખો(1) @\n',
     "prototype_names": 'લખો(toString)\nલખો(constructor)\n',
+    "long_chain": 'લખો(' + "1+" * 400 + '1)\n',
 }
 
 

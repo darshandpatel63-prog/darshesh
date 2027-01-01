@@ -575,8 +575,17 @@ var DarsheshEngine = (function () {
     return near ? "શું તમે '" + near + "' કહેવા માંગતા હતા?" : null;
   }
 
-  function checkExpr(e, scope, errors) {
+  var MAX_EXPR_DEPTH = 200;
+
+  function checkExpr(e, scope, errors, depth) {
+    depth = depth || 0;
     if (!e) return;
+    if (depth > MAX_EXPR_DEPTH) {
+      errors.push({ line: e.line, col: 1,
+                    message: "આ અભિવ્યક્તિ ઘણી લાંબી છે (મર્યાદા 200).",
+                    hint: "લીટીને નાના ટુકડામાં તોડો." });
+      return;
+    }
     switch (e.type) {
       case "Name":
         if (!scope[e.name]) {
@@ -585,11 +594,11 @@ var DarsheshEngine = (function () {
         }
         break;
       case "BinOp":
-        checkExpr(e.left, scope, errors);
-        checkExpr(e.right, scope, errors);
+        checkExpr(e.left, scope, errors, depth + 1);
+        checkExpr(e.right, scope, errors, depth + 1);
         break;
       case "UnOp":
-        checkExpr(e.operand, scope, errors);
+        checkExpr(e.operand, scope, errors, depth + 1);
         break;
       case "Call":
         if (!scope[e.name]) {
@@ -597,13 +606,13 @@ var DarsheshEngine = (function () {
                         message: "'" + e.name + "' નામનું કામ (function) મળ્યું નથી.",
                         hint: hintFor(e.name, scope) });
         }
-        for (var i = 0; i < e.args.length; i++) checkExpr(e.args[i], scope, errors);
+        for (var i = 0; i < e.args.length; i++) checkExpr(e.args[i], scope, errors, depth + 1);
         break;
       case "ListLit":
-        for (var j = 0; j < e.items.length; j++) checkExpr(e.items[j], scope, errors);
+        for (var j = 0; j < e.items.length; j++) checkExpr(e.items[j], scope, errors, depth + 1);
         break;
       case "MapLit":
-        for (var k = 0; k < e.pairs.length; k++) checkExpr(e.pairs[k][1], scope, errors);
+        for (var k = 0; k < e.pairs.length; k++) checkExpr(e.pairs[k][1], scope, errors, depth + 1);
         break;
       default:
         break;
