@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from .compiler import Code
 from .draw import Canvas, _num
+from .sound import SoundBoard
 from .errors import DarsheshRuntimeError
 from .ops import binop, show, truthy
 
@@ -101,6 +102,12 @@ def _b_str(vm, args, line):
     return show(args[0])
 
 
+def _b_sound(vm, args, line):
+    if args:
+        raise DarsheshRuntimeError(line, "'ધ્વનિફલક' ને કોઈ દલીલ ન જોઈએ.")
+    return SoundBoard(vm.sounds)
+
+
 def _b_canvas(vm, args, line):
     _need(args, 2, line, "ચિત્રફલક")
     w = _num(args[0], line, "ચિત્રફલક")
@@ -119,6 +126,7 @@ BUILTINS = {
     "કી": _b_keys,
     "શબ્દ": _b_str,
     "ચિત્રફલક": _b_canvas,
+    "ધ્વનિફલક": _b_sound,
 }
 
 
@@ -167,6 +175,7 @@ class VM:
         self.output = output if output is not None else self.lines.append
         self.shapes: list = []
         self.canvas_size = None
+        self.sounds: list = []
         self.globals = Env()
         for bname, bfn in BUILTINS.items():
             self.globals.declare(bname, Builtin(bname, bfn))
@@ -306,6 +315,9 @@ class VM:
                 if isinstance(obj, Canvas):
                     raise DarsheshRuntimeError(
                         line, f"ચિત્રફલક પર '{name}' એ કામ છે — કૌંસ સાથે બોલાવો.")
+                if isinstance(obj, SoundBoard):
+                    raise DarsheshRuntimeError(
+                        line, f"ધ્વનિફલક પર '{name}' એ કામ છે — કૌંસ સાથે બોલાવો.")
                 if isinstance(obj, Instance):
                     if name in obj.fields:
                         f.stack.append(obj.fields[name])
@@ -334,6 +346,9 @@ class VM:
                     del f.stack[-argc:]
                 obj = f.stack.pop()
                 if isinstance(obj, Canvas):
+                    f.stack.append(obj.call(name, args, line))
+                    continue
+                if isinstance(obj, SoundBoard):
                     f.stack.append(obj.call(name, args, line))
                     continue
                 if not isinstance(obj, Instance):

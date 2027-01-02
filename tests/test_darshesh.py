@@ -449,3 +449,73 @@ class TestDrawing(unittest.TestCase):
         self.assertIn('<svg', svg)
         self.assertIn('<circle cx="10" cy="10" r="5"', svg)
         self.assertIn("અ&lt;બ", svg)      # escaping
+
+
+# ---------------------------------------------------------------------------
+# તબક્કો 6 — ધ્વનિ
+# ---------------------------------------------------------------------------
+
+from darshesh.sound import to_wav  # noqa: E402
+
+
+def run_sounds(src: str):
+    eng = Engine()
+    res = eng.check(src)
+    if not res.ok:
+        raise AssertionError(format_issues(src, res.errors))
+    vm = VM()
+    vm.run(compile_program(res.statements))
+    return vm.sounds
+
+
+class TestSound(unittest.TestCase):
+    def test_notes_are_recorded(self):
+        sounds = run_sounds('માનો ધ = ધ્વનિફલક()\n'
+                            'ધ.સૂર("સા", 0.4)\n'
+                            'ધ.મૌન(0.2)\n'
+                            'ધ.સૂર(440, 0.5, 0.8)\n'
+                            'ધ.વગાડો()\n')
+        self.assertEqual(len(sounds), 3)
+        self.assertEqual(sounds[0]["હર્ટ્ઝ"], 261.63)
+        self.assertEqual(sounds[1]["કિસ્મ"], "rest")
+        self.assertEqual(sounds[2]["હર્ટ્ઝ"], 440.0)
+        self.assertEqual(sounds[2]["કદ"], 0.8)
+
+    def test_default_volume(self):
+        sounds = run_sounds('માનો ધ = ધ્વનિફલક()\nધ.સૂર("સા", 0.1)\n')
+        self.assertEqual(sounds[0]["કદ"], 0.6)
+
+    def test_bad_pitch_is_a_clean_error(self):
+        with self.assertRaises(DarsheshRuntimeError):
+            run_sounds('માનો ધ = ધ્વનિફલક()\nધ.સૂર("ક", 1)\n')
+
+    def test_pitch_range(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_sounds('માનો ધ = ધ્વનિફલક()\nધ.સૂર(99999, 1)\n')
+        self.assertIn("Hz", cm.exception.message)
+
+    def test_duration_limit(self):
+        with self.assertRaises(DarsheshRuntimeError):
+            run_sounds('માનો ધ = ધ્વનિફલક()\nધ.સૂર("સા", 99)\n')
+
+    def test_total_limit(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_sounds('માનો ધ = ધ્વનિફલક()\nધ.સૂર("સા", 9)\n' * 1 +
+                       'ધ.સૂર("સા", 9)\nધ.સૂર("સા", 9)\nધ.સૂર("સા", 9)\n'
+                       'ધ.સૂર("સા", 9)\nધ.સૂર("સા", 9)\nધ.સૂર("સા", 9)\nધ.સૂર("સા", 9)\n')
+        self.assertIn("સેકન્ડ", cm.exception.message)
+
+    def test_unknown_method(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_sounds('માનો ધ = ધ્વનિફલક()\nધ.કંઈનહીં()\n')
+        self.assertIn("કામ નથી", cm.exception.message)
+
+    def test_wav_bytes(self):
+        sounds = run_sounds('માનો ધ = ધ્વનિફલક()\nધ.સૂર("સા", 0.2)\nધ.મૌન(0.1)\n')
+        data = to_wav(sounds)
+        self.assertTrue(data.startswith(b"RIFF"))
+        self.assertGreater(len(data), 1000)
+
+    def test_clear(self):
+        sounds = run_sounds('માનો ધ = ધ્વનિફલક()\nધ.સૂર("સા", 0.1)\nધ.સાફકરો()\n')
+        self.assertEqual(sounds, [])
