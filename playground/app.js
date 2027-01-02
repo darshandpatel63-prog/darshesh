@@ -10,6 +10,7 @@
   var exampleSelect = document.getElementById("example-select");
   var outputBox = document.getElementById("output");
   var canvas = document.getElementById("canvas");
+  var pageView = document.getElementById("page-view");
   var errorBox = document.getElementById("errors");
   var statusBox = document.getElementById("status");
 
@@ -95,6 +96,12 @@
     } catch (e) { /* ધ્વનિ ન ચાલે તો ચૂપ રહો */ }
   }
 
+  /* પાનું — sandboxed iframe માં દેખાડો (કોઈ script ચાલતી નથી). */
+  function showPage(html) {
+    if (!pageView) return;
+    pageView.srcdoc = html || "";
+  }
+
   function showOutput(lines) {
     clear(outputBox);
     if (!lines || !lines.length) return;
@@ -141,11 +148,22 @@
   function doRun() {
     if (!engineReady) return;
     var source = editor.value;
-    var res = Darshesh.run(source);
+    var res;
+    try {
+      res = Darshesh.run(source);
+    } catch (err) {
+      showOutput([]);
+      drawShapes([], null);
+      showPage(null);
+      showErrors([], source);
+      setStatus("અણધારી ભૂલ: " + (err && err.message ? err.message : String(err)));
+      return;
+    }
 
     if (res.errors && res.errors.length) {
       showOutput([]);
       drawShapes([], null);
+      showPage(null);
       showErrors(res.errors, source);
       setStatus(res.errors.length + " ભૂલ મળી — પહેલા એ સુધારો.");
       return;
@@ -153,6 +171,8 @@
 
     if (res.runtimeError) {
       showOutput(res.output || []);
+      drawShapes(res.shapes, res.canvasSize);
+      showPage(res.pageHTML);
       showErrors([res.runtimeError], source);
       setStatus("ચાલતી વખતે ભૂલ મળી (લીટી " + res.runtimeError.line + ").");
       return;
@@ -161,6 +181,7 @@
     showErrors([], source);
     showOutput(res.output || []);
     drawShapes(res.shapes, res.canvasSize);
+    showPage(res.pageHTML);
     playSounds(res.sounds);
     setStatus("ચાલ્યું — " + (res.output ? res.output.length : 0) + " લીટી છાપાઈ.");
   }
@@ -229,6 +250,7 @@
       drawGutter();
       showOutput([]);
       drawShapes([], null);
+      showPage(null);
       showErrors([], "");
       setStatus("");
     }

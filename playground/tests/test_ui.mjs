@@ -42,7 +42,8 @@ function El(id) {
 function makeContext() {
   const ids = {};
   for (const id of ["editor", "gutter", "btn-run", "btn-check", "btn-reread",
-                    "example-select", "output", "errors", "status", "canvas"]) {
+                    "example-select", "output", "errors", "status", "canvas",
+                    "page-view"]) {
     ids[id] = El(id);
   }
   const document = {
@@ -71,7 +72,7 @@ load(ctx, "darshesh-core.js");
 load(ctx, "examples.js");
 load(ctx, "app.js");
 
-check("ઉદાહરણની યાદી ભરાઈ", ids["example-select"].children.length === 6,
+check("ઉદાહરણની યાદી ભરાઈ", ids["example-select"].children.length === 7,
       "options: " + ids["example-select"].children.length);
 check("પહેલું ઉદાહરણ એડિટરમાં આવ્યું", ids.editor.value.includes("નમસ્તે દુનિયા"),
       JSON.stringify(ids.editor.value.slice(0, 40)));
@@ -85,8 +86,9 @@ check("ચલાવો — આઉટપુટ", ids.output.textContent === "ન�
 check("ચલાવો — ભૂલ નથી", ids.errors.textContent === "",
       JSON.stringify(ids.errors.textContent));
 
-/* ભૂલવાળું ઉદાહરણ */
-ids["example-select"].value = "5";
+/* ભૂલવાળું ઉદાહરણ — નામથી શોધો, ક્રમાંક બદલાય તો પણ ચાલે */
+const errIdx = ctx.DarsheshExamples.findIndex((e) => e.name === "ભૂલ");
+ids["example-select"].value = String(errIdx);
 ids["example-select"].fire("change");
 ids["btn-check"].fire("click");
 const errText = collectText(ids.errors);
@@ -103,6 +105,23 @@ ids.editor.value = "લખો(1 / 0)";
 ids["btn-run"].fire("click");
 check("runtime ભૂલ દેખાય", collectText(ids.errors).includes("શૂન્યથી ભાગ ન થાય"),
       JSON.stringify(collectText(ids.errors).slice(0, 100)));
+
+/* પાનું — HTML sandboxed iframe માં જાય */
+const pageIdx = ctx.DarsheshExamples.findIndex((e) => e.name === "પાનું");
+ids["example-select"].value = String(pageIdx);
+ids["example-select"].fire("change");
+ids["btn-run"].fire("click");
+const pageHtml = ids["page-view"].srcdoc || "";
+check("પાનું — HTML બન્યું", pageHtml.includes("<h1>") && pageHtml.includes("<table>") &&
+      pageHtml.includes('<a class="button"'), JSON.stringify(pageHtml.slice(0, 120)));
+check("પાનું — કોઈ ભૂલ નથી", collectText(ids.errors) === "",
+      JSON.stringify(collectText(ids.errors).slice(0, 120)));
+
+/* ભૂલવાળું પ્રોગ્રામ પછી પાનું સાફ થાય */
+ids.editor.value = "લખો(1 / 0)";
+ids["btn-run"].fire("click");
+check("runtime ભૂલ પછી પાનું ખાલી", (ids["page-view"].srcdoc || "") === "",
+      JSON.stringify(ids["page-view"].srcdoc));
 
 /* Ctrl+Enter */
 let prevented = false;

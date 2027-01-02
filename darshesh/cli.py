@@ -22,6 +22,7 @@ USAGE = """દર્શેશ 0.2.0 — ગુજરાતી પ્રોગ્
   python3 -m darshesh dis   <ફાઇલ.દર્શ>   બાઇટકોડ છાપો
   python3 -m darshesh run --svg ચિત્ર.svg <ફાઇલ.દર્શ>   ચિત્ર SVG તરીકે સાચવો
   python3 -m darshesh run --wav ધ્વનિ.wav <ફાઇલ.દર્શ>   ધ્વનિ WAV તરીકે સાચવો
+  python3 -m darshesh run --html પાનું.html <ફાઇલ.દર્શ>  વેબ પાનું HTML તરીકે સાચવો
 """
 
 
@@ -47,6 +48,15 @@ def main(argv=None) -> int:
             print("--wav પછી ફાઇલનું નામ આપો.")
             return 2
         wav_path = rest[i + 1]
+        rest = rest[:i] + rest[i + 2:]
+
+    html_path = None
+    if "--html" in rest:
+        i = rest.index("--html")
+        if i + 1 >= len(rest):
+            print("--html પછી ફાઇલનું નામ આપો.")
+            return 2
+        html_path = rest[i + 1]
         rest = rest[:i] + rest[i + 2:]
 
     svg_path = None
@@ -112,6 +122,12 @@ def main(argv=None) -> int:
 
     for line in runner.lines:
         print(line)
+
+    if html_path and runner.page:
+        from .web import to_html
+        with open(html_path, "w", encoding="utf-8") as f:
+            f.write(to_html(runner.page))
+        print(f"પાનું સાચવ્યું: {html_path}")
 
     if wav_path and runner.sounds:
         from .sound import to_wav

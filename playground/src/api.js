@@ -17,7 +17,8 @@ var Darshesh = (function () {
   function run(source) {
     var r = engine.check(source, false);
     if (r.errors.length) {
-      return { output: [], errors: r.errors, runtimeError: null, shapes: [], canvasSize: null, sounds: [] };
+      return { output: [], errors: r.errors, runtimeError: null, shapes: [], canvasSize: null,
+               sounds: [], page: null, pageHTML: null };
     }
     var code = DarsheshCompiler.compileProgram(r.statements);
     var res = DarsheshVM.run(code);
@@ -27,7 +28,9 @@ var Darshesh = (function () {
       runtimeError: res.runtimeError,
       shapes: res.shapes || [],
       canvasSize: res.canvasSize || null,
-      sounds: res.sounds || []
+      sounds: res.sounds || [],
+      page: res.page || null,
+      pageHTML: res.pageHTML || null
     };
   }
 
