@@ -626,6 +626,35 @@ const cases = [
     },
   },
 
+  // 17 ── ચિત્ર (2D)
+  {
+    name: '17 ચિત્ર: ચિત્રફલક, લંબચોરસ, વર્તુળ, લખાણ',
+    run() {
+      const source = src(
+        'માનો ચ = ચિત્રફલક(400, 300)',
+        'ચ.ભરો("સફેદ")',
+        'ચ.લંબચોરસ(10, 20, 30, 40, "લાલ")',
+        'ચ.વર્તુળ(100, 100, 25, "વાદળી")',
+        'ચ.લખાણ(5, 50, "નમસ્તે", "લીલો", 20)',
+        'ચ.દેખાડો()',
+      );
+      const { result, timedOut, thrown } = runGuarded(source);
+      if (timedOut) return { ok: false, details: [`engine did not finish in ${RUN_TIMEOUT_MS}ms`] };
+      if (thrown) return { ok: false, details: [`run() threw: ${thrown.message}`] };
+      const sh = result.shapes || [];
+      const ok = !result.runtimeError && sh.length === 4 &&
+        sh[1]["કિસ્મ"] === "rect" && sh[1]["રંગ"] === "#e53935" &&
+        sh[2]["r"] === 25 && sh[3]["માપ"] === 20;
+      return {
+        ok,
+        details: [
+          `shapes: ${JSON.stringify(sh)}`,
+          `runtimeError: ${JSON.stringify(result.runtimeError)}`,
+        ],
+      };
+    },
+  },
+
 ];
 
 // ─────────────────────────────────────────────────────────────────────

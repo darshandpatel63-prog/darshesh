@@ -42,7 +42,7 @@ function El(id) {
 function makeContext() {
   const ids = {};
   for (const id of ["editor", "gutter", "btn-run", "btn-check", "btn-reread",
-                    "example-select", "output", "errors", "status"]) {
+                    "example-select", "output", "errors", "status", "canvas"]) {
     ids[id] = El(id);
   }
   const document = {
@@ -71,7 +71,7 @@ load(ctx, "darshesh-core.js");
 load(ctx, "examples.js");
 load(ctx, "app.js");
 
-check("ઉદાહરણની યાદી ભરાઈ", ids["example-select"].children.length === 4,
+check("ઉદાહરણની યાદી ભરાઈ", ids["example-select"].children.length === 5,
       "options: " + ids["example-select"].children.length);
 check("પહેલું ઉદાહરણ એડિટરમાં આવ્યું", ids.editor.value.includes("નમસ્તે દુનિયા"),
       JSON.stringify(ids.editor.value.slice(0, 40)));
@@ -86,7 +86,7 @@ check("ચલાવો — ભૂલ નથી", ids.errors.textContent === "",
       JSON.stringify(ids.errors.textContent));
 
 /* ભૂલવાળું ઉદાહરણ */
-ids["example-select"].value = "3";
+ids["example-select"].value = "4";
 ids["example-select"].fire("change");
 ids["btn-check"].fire("click");
 const errText = collectText(ids.errors);

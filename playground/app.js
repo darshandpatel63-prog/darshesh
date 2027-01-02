@@ -9,6 +9,7 @@
   var btnReread = document.getElementById("btn-reread");
   var exampleSelect = document.getElementById("example-select");
   var outputBox = document.getElementById("output");
+  var canvas = document.getElementById("canvas");
   var errorBox = document.getElementById("errors");
   var statusBox = document.getElementById("status");
 
@@ -29,6 +30,45 @@
     for (var i = 1; i <= n; i++) parts.push(i);
     gutter.textContent = parts.join("\n");
     gutter.scrollTop = editor.scrollTop;
+  }
+
+  function drawShapes(shapes, size) {
+    if (!canvas || typeof canvas.getContext !== "function") return;
+    var g = canvas.getContext("2d");
+    if (!g) return;
+
+    var w = (size && size.w) || 400;
+    var h = (size && size.h) || 300;
+    canvas.width = w;
+    canvas.height = h;
+    g.clearRect(0, 0, w, h);
+
+    for (var i = 0; i < (shapes || []).length; i++) {
+      var s = shapes[i];
+      if (s["કિસ્મ"] === "bg") {
+        g.fillStyle = s["રંગ"];
+        g.fillRect(0, 0, s.w, s.h);
+      } else if (s["કિસ્મ"] === "rect") {
+        g.fillStyle = s["રંગ"];
+        g.fillRect(s.x, s.y, s.w, s.h);
+      } else if (s["કિસ્મ"] === "circle") {
+        g.fillStyle = s["રંગ"];
+        g.beginPath();
+        g.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        g.fill();
+      } else if (s["કિસ્મ"] === "line") {
+        g.strokeStyle = s["રંગ"];
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(s.x1, s.y1);
+        g.lineTo(s.x2, s.y2);
+        g.stroke();
+      } else if (s["કિસ્મ"] === "text") {
+        g.fillStyle = s["રંગ"];
+        g.font = (s["માપ"] || 16) + "px 'Noto Sans Gujarati', sans-serif";
+        g.fillText(s["શબ્દ"], s.x, s.y);
+      }
+    }
   }
 
   function showOutput(lines) {
@@ -81,6 +121,7 @@
 
     if (res.errors && res.errors.length) {
       showOutput([]);
+      drawShapes([], null);
       showErrors(res.errors, source);
       setStatus(res.errors.length + " ભૂલ મળી — પહેલા એ સુધારો.");
       return;
@@ -95,6 +136,7 @@
 
     showErrors([], source);
     showOutput(res.output || []);
+    drawShapes(res.shapes, res.canvasSize);
     setStatus("ચાલ્યું — " + (res.output ? res.output.length : 0) + " લીટી છાપાઈ.");
   }
 
@@ -161,6 +203,7 @@
       editor.value = picked.code;
       drawGutter();
       showOutput([]);
+      drawShapes([], null);
       showErrors([], "");
       setStatus("");
     }
