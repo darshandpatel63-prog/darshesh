@@ -519,3 +519,167 @@ class TestSound(unittest.TestCase):
     def test_clear(self):
         sounds = run_sounds('માનો ધ = ધ્વનિફલક()\nધ.સૂર("સા", 0.1)\nધ.સાફકરો()\n')
         self.assertEqual(sounds, [])
+
+
+from darshesh.web import MAX_BLOCKS, to_html  # noqa: E402
+
+
+def run_page(src: str):
+    eng = Engine()
+    res = eng.check(src)
+    if not res.ok:
+        raise AssertionError(format_issues(src, res.errors))
+    vm = VM()
+    vm.run(compile_program(res.statements))
+    return vm.page
+
+
+class TestPage(unittest.TestCase):
+    def test_blocks_are_recorded(self):
+        page = run_page('માનો પ = પાનું("મારું પાનું")\n'
+                        'પ.શીર્ષક("નમસ્તે")\n'
+                        'પ.લખાણ("આ પાનું છે.")\n'
+                        'પ.યાદી(["એક", "બે", 3])\n'
+                        'પ.કોષ્ટક([["નામ", "ઉંમર"], ["દર્શન", 20]])\n'
+                        'પ.બટન("વધુ જાણો", "https://example.com")\n'
+                        'પ.દેખાડો()\n')
+        self.assertEqual(page["શીર્ષક"], "મારું પાનું")
+        self.assertEqual([b["કિસ્મ"] for b in page["બ્લોક"]],
+                         ["h2", "p", "list", "table", "link"])
+        self.assertEqual(page["બ્લોક"][2]["વસ્તુ"], ["એક", "બે", "3"])
+        self.assertEqual(page["બ્લોક"][4]["લિંક"], "https://example.com")
+
+    def test_no_page_means_none(self):
+        self.assertIsNone(run_page('લખો("અ")\n'))
+
+    def test_html_has_the_blocks(self):
+        page = run_page('માનો પ = પાનું("મારું પાનું")\n'
+                        'પ.શીર્ષક("નમસ્તે")\nપ.લખાણ("એક")\nપ.યાદી(["અ", "બ"])\n'
+                        'પ.કોષ્ટક([["નામ"], ["દર્શન"]])\n'
+                        'પ.બટન("દબાવો", "https://example.com")\n')
+        html = to_html(page)
+        self.assertTrue(html.startswith("<!doctype html>"))
+        self.assertIn("<title>મારું પાનું</title>", html)
+        self.assertIn("<h1>મારું પાનું</h1>", html)
+        self.assertIn("<h2>નમસ્તે</h2>", html)
+        self.assertIn("<p>એક</p>", html)
+        self.assertIn("<li>અ</li>", html)
+        self.assertIn("<th>નામ</th>", html)
+        self.assertIn("<td>દર્શન</td>", html)
+        self.assertIn('<a class="button" href="https://example.com">દબાવો</a>', html)
+
+    def test_text_is_escaped(self):
+        page = run_page('માનો પ = પાનું("<બંને> & \\"ભાવ\\"")\n'
+                        'પ.લખાણ("1 < 2 અને \'એક\' > 0")\n'
+                        'પ.બટન("<દબાવો>", "https://a.b/?x=1&y=2")\n')
+        html = to_html(page)
+        self.assertIn("&lt;બંને&gt; &amp; &quot;ભાવ&quot;", html)
+        self.assertIn("1 &lt; 2 અને &#39;એક&#39; &gt; 0", html)
+        self.assertIn('href="https://a.b/?x=1&amp;y=2"', html)
+        self.assertNotIn("<બંને>", html)
+
+    def test_javascript_link_is_refused(self):
+        for bad in ('"javascript:alert(1)"', '"data:text/html,x"', '"//evil.example/x"',
+                    '"એવું"'):
+            with self.assertRaises(DarsheshRuntimeError) as cm:
+                run_page('માનો પ = પાનું("અ")\nપ.બટન("દબાવો", ' + bad + ')\n')
+            self.assertIn("લિંક", cm.exception.message)
+
+    def test_backslash_or_newline_in_a_link_is_refused(self):
+        # બ્રાઉઝર \ ને / ગણે છે — "/\evil.example" એ "//evil.example" બની જાય
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_page('માનો પ = પાનું("અ")\nપ.બટન("દબાવો", "/\\\\evil.example")\n')
+        self.assertIn("લિંક", cm.exception.message)
+        with self.assertRaises(DarsheshRuntimeError):
+            run_page('માનો પ = પાનું("અ")\nપ.બટન("દબાવો", "https://a.b/\\nmore")\n')
+        with self.assertRaises(DarsheshRuntimeError):
+            run_page('માનો પ = પાનું("અ")\nપ.બટન("દબાવો", "https://a.b/\\tmore")\n')
+
+    def test_safe_links_are_allowed(self):
+        page = run_page('માનો પ = પાનું("લિંક")\n'
+                        'પ.બટન("ઘર", "/")\nપ.બટન("ઉપર", "#ઉપર")\n'
+                        'પ.બટન("મેલ", "mailto:a@b.c")\n'
+                        'પ.બટન("બહાર", "http://example.com")\n')
+        links = [b["લિંક"] for b in page["બ્લોક"]]
+        self.assertEqual(links, ["/", "#ઉપર", "mailto:a@b.c", "http://example.com"])
+
+    def test_clear(self):
+        page = run_page('માનો પ = પાનું("સાફ")\nપ.લખાણ("એક")\nપ.સાફકરો()\n')
+        self.assertEqual(page["બ્લોક"], [])
+
+    def test_too_many_blocks(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_page('માનો પ = પાનું("લાંબું")\nમાનો અ = 0\n'
+                     'જ્યાં સુધી અ < ' + str(MAX_BLOCKS + 5) + ' {\n'
+                     '    પ.લખાણ("એક")\n    માનો અ = અ + 1\n}\n')
+        self.assertIn("ભાગ", cm.exception.message)
+
+    def test_bad_table_and_list(self):
+        with self.assertRaises(DarsheshRuntimeError):
+            run_page('માનો પ = પાનું("અ")\nપ.કોષ્ટક(["એક", "બે"])\n')
+        with self.assertRaises(DarsheshRuntimeError):
+            run_page('માનો પ = પાનું("અ")\nપ.કોષ્ટક([])\n')
+        with self.assertRaises(DarsheshRuntimeError):
+            run_page('માનો પ = પાનું("અ")\nપ.યાદી("એક")\n')
+
+    def test_unknown_method(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_page('માનો પ = પાનું("અ")\nપ.કંઈનથી()\n')
+        self.assertIn("કામ નથી", cm.exception.message)
+
+    def test_method_without_parens(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_page('માનો પ = પાનું("અ")\nપ.લખાણ\n')
+        self.assertIn("કૌંસ", cm.exception.message)
+
+    def test_wrong_argument_count(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_page('માનો પ = પાનું("અ")\nપ.બટન("દબાવો")\n')
+        self.assertIn("દલીલ", cm.exception.message)
+
+    def test_length_of_a_page_is_a_clean_error(self):
+        with self.assertRaises(DarsheshRuntimeError):
+            run('માનો પ = પાનું("અ")\nલખો(લંબાઈ(પ))\n')
+
+    def test_printing_a_page_gives_a_name_not_an_address(self):
+        self.assertEqual(run('લખો(પાનું("અ"))\n'), ["<પાનું>"])
+        self.assertEqual(run('લખો(ધ્વનિફલક())\n'), ["<ધ્વનિફલક>"])
+        self.assertEqual(run('લખો(ચિત્રફલક(10, 10))\n'), ["<ચિત્રફલક>"])
+
+    def test_engine_knows_the_builtin(self):
+        res = Engine().check('માનો પ = પાનું("અ")\nપ.લખાણ("એક")\n')
+        self.assertTrue(res.ok)
+
+    def test_cli_html_flag(self):
+        import contextlib
+        import io
+        import os
+        import tempfile
+
+        from darshesh.cli import main
+
+        src = 'માનો પ = પાનું("પાનું")\nપ.લખાણ("એક")\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            prog = os.path.join(tmp, "પાનું.દર્શ")
+            out = os.path.join(tmp, "પાનું.html")
+            with open(prog, "w", encoding="utf-8") as f:
+                f.write(src)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = main(["run", "--html", out, prog])
+            self.assertEqual(code, 0)
+            with open(out, encoding="utf-8") as f:
+                self.assertIn("<p>એક</p>", f.read())
+            self.assertIn("પાનું સાચવ્યું", buf.getvalue())
+
+    def test_cli_html_needs_a_name(self):
+        import contextlib
+        import io
+
+        from darshesh.cli import main
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = main(["run", "--html"])
+        self.assertEqual(code, 2)
+        self.assertIn("--html", buf.getvalue())

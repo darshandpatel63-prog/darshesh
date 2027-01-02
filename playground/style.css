@@ -214,6 +214,16 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   background: var(--card);
 }
 
+.page-view {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: 320px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
 .status {
   min-height: 22px;
   color: var(--muted);

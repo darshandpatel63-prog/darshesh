@@ -601,7 +601,7 @@ var DarsheshEngine = (function () {
   "use strict";
 
   var BUILTINS = Object.create(null);
-  ["લખો", "લંબાઈ", "ઉમેરો", "કાઢો", "કી", "શબ્દ", "ચિત્રફલક", "ધ્વનિફલક"].forEach(function (n) { BUILTINS[n] = 1; });
+  ["લખો", "લંબાઈ", "ઉમેરો", "કાઢો", "કી", "શબ્દ", "ચિત્રફલક", "ધ્વનિફલક", "પાનું"].forEach(function (n) { BUILTINS[n] = 1; });
 
   function hashLine(s) {
     var h = 5381, i;
@@ -1197,6 +1197,9 @@ var DarsheshVM = (function () {
       for (var i = 0; i < v.length; i++) parts.push(show(v[i], depth + 1));
       return "[" + parts.join(", ") + "]";
     }
+    if (v instanceof Canvas) return "<ચિત્રફલક>";
+    if (v instanceof SoundBoard) return "<ધ્વનિફલક>";
+    if (v instanceof Page) return "<પાનું>";
     if (typeof v === "object") {
       var ps = [];
       for (var k in v) {
@@ -1228,6 +1231,9 @@ var DarsheshVM = (function () {
     "લંબાઈ": function (vm, args, line) {
       need(args, 1, line, "લંબાઈ");
       var v = args[0];
+      if (v instanceof Canvas || v instanceof SoundBoard || v instanceof Page) {
+        throw new DarsheshRuntimeError(line, "લંબાઈ ફક્ત યાદી, શબ્દ કે કોષ્ટક પર ચાલે.");
+      }
       if (Array.isArray(v) || typeof v === "string" || (v && typeof v === "object")) {
         if (typeof v === "string") return Array.from(v).length;
         if (Array.isArray(v)) return v.length;
@@ -1265,6 +1271,12 @@ var DarsheshVM = (function () {
     "શબ્દ": function (vm, args, line) {
       need(args, 1, line, "શબ્દ");
       return show(args[0]);
+    },
+    "પાનું": function (vm, args, line) {
+      need(args, 1, line, "પાનું");
+      var title = pageText(args[0], line);
+      vm.page = { "શીર્ષક": title, "બ્લોક": [] };
+      return new Page(vm.page);
     },
     "ધ્વનિફલક": function (vm, args, line) {
       if (args.length) throw new DarsheshRuntimeError(line, "'ધ્વનિફલક' ને કોઈ દલીલ ન જોઈએ.");
@@ -1360,6 +1372,203 @@ var DarsheshVM = (function () {
     throw new DarsheshRuntimeError(line, "ચિત્રફલક પર '" + name + "' નામનું કામ નથી.",
       "લંબચોરસ, વર્તુળ, રેખા, લખાણ, ભરો, સાફકરો કે દેખાડો વાપરો.");
   };
+
+  /* ---------- પાનું (વેબ UI) ---------- */
+
+  var MAX_BLOCKS = 200, MAX_TEXT = 2000, MAX_ITEMS = 200, MAX_ROWS = 100, MAX_COLS = 20;
+  var SAFE_SCHEMES = ["https://", "http://", "mailto:"];
+  var PAGE_STYLE = "\n" + [
+    "  body { margin: 0; padding: 24px; font-family: 'Noto Sans Gujarati', system-ui, sans-serif; " +
+      "line-height: 1.6; color: #1a1a1a; background: #ffffff; }",
+    "  main { max-width: 720px; margin: 0 auto; }",
+    "  h1 { font-size: 1.9rem; margin: 0 0 16px; }",
+    "  h2 { font-size: 1.3rem; margin: 24px 0 8px; }",
+    "  p { margin: 0 0 12px; }",
+    "  ul { margin: 0 0 12px; padding-left: 22px; }",
+    "  table { border-collapse: collapse; margin: 0 0 12px; }",
+    "  th, td { border: 1px solid #d0d0d0; padding: 6px 10px; text-align: left; }",
+    "  th { background: #f4f4f4; }",
+    "  a.button { display: inline-block; padding: 8px 16px; border-radius: 8px; " +
+      "background: #1f4e79; color: #ffffff; text-decoration: none; }"
+  ].join("\n") + "\n";
+
+  function esc(text) {
+    return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function pageText(v, line) {
+    var s = show(v);
+    if (Array.from(s).length > MAX_TEXT) {
+      throw new DarsheshRuntimeError(line, "એક લખાણ 2000 અક્ષરથી લાંબું ન ચાલે.",
+        "લખાણ ટૂંકું કરો કે ટુકડામાં વહેંચો.");
+    }
+    return s;
+  }
+
+  function pageLink(v, line) {
+    var s = show(v);
+    if (/[\\\n\r\t]/.test(s)) {
+      /* બ્રાઉઝર \ ને / ગણે છે, એટલે "/\evil" એ "//evil" જેવું બની જાય */
+      throw new DarsheshRuntimeError(line, "'" + s + "' લિંક સુરક્ષિત નથી.",
+        "લિંકમાં \\ કે નવી લીટી ન ચાલે.");
+    }
+    for (var i = 0; i < SAFE_SCHEMES.length; i++) {
+      if (s.indexOf(SAFE_SCHEMES[i]) === 0) return s;
+    }
+    if (s.charAt(0) === "#") return s;
+    if (s.charAt(0) === "/" && s.charAt(1) !== "/") return s;
+    throw new DarsheshRuntimeError(line, "'" + s + "' લિંક સુરક્ષિત નથી.",
+      "લિંક https://, http://, mailto:, # કે / થી શરૂ થવી જોઈએ.");
+  }
+
+  function Page(data) {
+    this.data = data;
+  }
+
+  Page.prototype.add = function (block, line) {
+    if (this.data["બ્લોક"].length >= MAX_BLOCKS) {
+      throw new DarsheshRuntimeError(line, "પાના પર 200 થી વધુ ભાગ ન ચાલે.",
+        "ભાગ ઘટાડો કે બીજું પાનું બનાવો.");
+    }
+    this.data["બ્લોક"].push(block);
+  };
+
+  Page.prototype.call = function (name, args, line) {
+    var n = args.length;
+
+    if (name === "શીર્ષક") {
+      if (n !== 1) throw new DarsheshRuntimeError(line, "'શીર્ષક' ને 1 દલીલ જોઈએ, પણ " + n + " મળી.");
+      this.add({ "કિસ્મ": "h2", "શબ્દ": pageText(args[0], line) }, line);
+      return null;
+    }
+    if (name === "લખાણ") {
+      if (n !== 1) throw new DarsheshRuntimeError(line, "'લખાણ' ને 1 દલીલ જોઈએ, પણ " + n + " મળી.");
+      this.add({ "કિસ્મ": "p", "શબ્દ": pageText(args[0], line) }, line);
+      return null;
+    }
+    if (name === "યાદી") {
+      if (n !== 1) {
+        throw new DarsheshRuntimeError(line, "'યાદી' ને 1 દલીલ જોઈએ, પણ " + n + " મળી.",
+          "યાદી([\"એક\", \"બે\"]).");
+      }
+      if (!Array.isArray(args[0])) {
+        throw new DarsheshRuntimeError(line, "યાદી ને પહેલી દલીલ યાદી જોઈએ.",
+          "યાદી([\"એક\", \"બે\"]).");
+      }
+      if (args[0].length > MAX_ITEMS) {
+        throw new DarsheshRuntimeError(line, "યાદીમાં 200 થી વધુ વસ્તુ ન ચાલે.");
+      }
+      var items = [];
+      for (var i = 0; i < args[0].length; i++) items.push(pageText(args[0][i], line));
+      this.add({ "કિસ્મ": "list", "વસ્તુ": items }, line);
+      return null;
+    }
+    if (name === "કોષ્ટક") {
+      if (n !== 1) {
+        throw new DarsheshRuntimeError(line, "'કોષ્ટક' ને 1 દલીલ જોઈએ, પણ " + n + " મળી.",
+          "કોષ્ટક([[\"નામ\", \"ઉંમર\"], [\"દર્શન\", 20]]).");
+      }
+      var rows = args[0];
+      if (!Array.isArray(rows) || !rows.length) {
+        throw new DarsheshRuntimeError(line, "કોષ્ટક ને પંક્તિઓની યાદી જોઈએ.",
+          "કોષ્ટક([[\"નામ\", \"ઉંમર\"], [\"દર્શન\", 20]]).");
+      }
+      if (rows.length > MAX_ROWS) {
+        throw new DarsheshRuntimeError(line, "કોષ્ટકમાં 100 થી વધુ પંક્તિ ન ચાલે.");
+      }
+      var outRows = [];
+      for (var r = 0; r < rows.length; r++) {
+        var row = rows[r];
+        if (!Array.isArray(row)) {
+          throw new DarsheshRuntimeError(line, "કોષ્ટકની દરેક પંક્તિ યાદી હોવી જોઈએ.");
+        }
+        if (row.length > MAX_COLS) {
+          throw new DarsheshRuntimeError(line, "એક પંક્તિમાં 20 થી વધુ ખાનું ન ચાલે.");
+        }
+        var cells = [];
+        for (var c = 0; c < row.length; c++) cells.push(pageText(row[c], line));
+        outRows.push(cells);
+      }
+      this.add({ "કિસ્મ": "table", "પંક્તિ": outRows }, line);
+      return null;
+    }
+    if (name === "બટન") {
+      if (n !== 2) {
+        throw new DarsheshRuntimeError(line, "'બટન' ને 2 દલીલ જોઈએ, પણ " + n + " મળી.",
+          "બટન(\"દબાવો\", \"https://...\").");
+      }
+      this.add({ "કિસ્મ": "link", "શબ્દ": pageText(args[0], line),
+                 "લિંક": pageLink(args[1], line) }, line);
+      return null;
+    }
+    if (name === "સાફકરો") {
+      if (n) throw new DarsheshRuntimeError(line, "'સાફકરો' ને 0 દલીલ જોઈએ, પણ " + n + " મળી.");
+      this.data["બ્લોક"].length = 0;
+      return null;
+    }
+    if (name === "દેખાડો") {
+      if (n) throw new DarsheshRuntimeError(line, "'દેખાડો' ને 0 દલીલ જોઈએ, પણ " + n + " મળી.");
+      return null;
+    }
+    throw new DarsheshRuntimeError(line, "પાના પર '" + name + "' નામનું કામ નથી.",
+      "શીર્ષક, લખાણ, યાદી, કોષ્ટક, બટન, સાફકરો કે દેખાડો વાપરો.");
+  };
+
+  function pageHTML(page) {
+    var out = [
+      "<!doctype html>",
+      '<html lang="gu">',
+      "<head>",
+      '<meta charset="utf-8">',
+      '<meta name="viewport" content="width=device-width, initial-scale=1">',
+      "<title>" + esc(page["શીર્ષક"]) + "</title>",
+      "<style>" + PAGE_STYLE + "</style>",
+      "</head>",
+      "<body>",
+      "<main>",
+      "<h1>" + esc(page["શીર્ષક"]) + "</h1>"
+    ];
+
+    for (var i = 0; i < page["બ્લોક"].length; i++) {
+      var b = page["બ્લોક"][i];
+      var k = b["કિસ્મ"];
+      if (k === "h2") {
+        out.push("<h2>" + esc(b["શબ્દ"]) + "</h2>");
+      } else if (k === "p") {
+        out.push("<p>" + esc(b["શબ્દ"]) + "</p>");
+      } else if (k === "list") {
+        out.push("<ul>");
+        for (var j = 0; j < b["વસ્તુ"].length; j++) out.push("  <li>" + esc(b["વસ્તુ"][j]) + "</li>");
+        out.push("</ul>");
+      } else if (k === "table") {
+        var rows = b["પંક્તિ"];
+        out.push("<table>");
+        out.push("<thead>");
+        var head = "  <tr>";
+        for (var h = 0; h < rows[0].length; h++) head += "<th>" + esc(rows[0][h]) + "</th>";
+        out.push(head + "</tr>");
+        out.push("</thead>");
+        if (rows.length > 1) {
+          out.push("<tbody>");
+          for (var r = 1; r < rows.length; r++) {
+            var line = "  <tr>";
+            for (var c = 0; c < rows[r].length; c++) line += "<td>" + esc(rows[r][c]) + "</td>";
+            out.push(line + "</tr>");
+          }
+          out.push("</tbody>");
+        }
+        out.push("</table>");
+      } else if (k === "link") {
+        out.push('<a class="button" href="' + esc(b["લિંક"]) + '">' + esc(b["શબ્દ"]) + "</a>");
+      }
+    }
+
+    out.push("</main>");
+    out.push("</body>");
+    out.push("</html>");
+    return out.join("\n") + "\n";
+  }
 
   /* ---------- ધ્વનિ ---------- */
 
@@ -1490,7 +1699,7 @@ var DarsheshVM = (function () {
         globals.declare(bname, new Builtin(bname, BUILTINS[bname]));
       }
     }
-    var vm = { printer: printer, shapes: [], canvasSize: null, sounds: [] };
+    var vm = { printer: printer, shapes: [], canvasSize: null, sounds: [], page: null };
 
     var frames = [new Frame(code, globals)];
     var steps = 0;
@@ -1652,6 +1861,9 @@ var DarsheshVM = (function () {
             if (gobj instanceof Canvas) {
               throw new DarsheshRuntimeError(line, "ચિત્રફલક પર '" + gname + "' એ કામ છે — કૌંસ સાથે બોલાવો.");
             }
+            if (gobj instanceof Page) {
+              throw new DarsheshRuntimeError(line, "પાના પર '" + gname + "' એ કામ છે — કૌંસ સાથે બોલાવો.");
+            }
             if (gobj instanceof SoundBoard) {
               throw new DarsheshRuntimeError(line, "ધ્વનિફલક પર '" + gname + "' એ કામ છે — કૌંસ સાથે બોલાવો.");
             }
@@ -1685,6 +1897,10 @@ var DarsheshVM = (function () {
             var margs = margc ? f.stack.splice(f.stack.length - margc, margc) : [];
             var mobj = f.stack.pop();
             if (mobj instanceof Canvas) {
+              f.stack.push(mobj.call(mname, margs, line));
+              break;
+            }
+            if (mobj instanceof Page) {
               f.stack.push(mobj.call(mname, margs, line));
               break;
             }
@@ -1767,14 +1983,17 @@ var DarsheshVM = (function () {
           runtimeError: { line: e.line, message: e.message, hint: e.hint },
           shapes: vm.shapes,
           canvasSize: vm.canvasSize,
-          sounds: vm.sounds
+          sounds: vm.sounds,
+          page: vm.page,
+          pageHTML: vm.page ? pageHTML(vm.page) : null
         };
       }
       throw e;
     }
 
     return { lines: outLines, runtimeError: null, shapes: vm.shapes,
-             canvasSize: vm.canvasSize, sounds: vm.sounds };
+             canvasSize: vm.canvasSize, sounds: vm.sounds,
+             page: vm.page, pageHTML: vm.page ? pageHTML(vm.page) : null };
   }
 
   return { run: run, MAX_STEPS: MAX_STEPS, MAX_CALL_DEPTH: MAX_CALL_DEPTH };
@@ -1799,7 +2018,8 @@ var Darshesh = (function () {
   function run(source) {
     var r = engine.check(source, false);
     if (r.errors.length) {
-      return { output: [], errors: r.errors, runtimeError: null, shapes: [], canvasSize: null, sounds: [] };
+      return { output: [], errors: r.errors, runtimeError: null, shapes: [], canvasSize: null,
+               sounds: [], page: null, pageHTML: null };
     }
     var code = DarsheshCompiler.compileProgram(r.statements);
     var res = DarsheshVM.run(code);
@@ -1809,7 +2029,9 @@ var Darshesh = (function () {
       runtimeError: res.runtimeError,
       shapes: res.shapes || [],
       canvasSize: res.canvasSize || null,
-      sounds: res.sounds || []
+      sounds: res.sounds || [],
+      page: res.page || null,
+      pageHTML: res.pageHTML || null
     };
   }
 

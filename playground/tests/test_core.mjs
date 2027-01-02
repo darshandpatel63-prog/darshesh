@@ -680,6 +680,56 @@ const cases = [
     },
   },
 
+  {
+    name: "19 પાનું: પાનું(), શીર્ષક, લખાણ, યાદી, કોષ્ટક, બટન",
+    run() {
+      const source = [
+        'માનો પ = પાનું("મારું પાનું")',
+        'પ.શીર્ષક("નમસ્તે")',
+        'પ.લખાણ("એક < બે")',
+        'પ.યાદી(["અ", "બ"])',
+        'પ.કોષ્ટક([["નામ"], ["દર્શન"]])',
+        'પ.બટન("દબાવો", "https://example.com")',
+        'પ.દેખાડો()',
+      ].join("\n");
+      const { result, timedOut, thrown } = runGuarded(source);
+      if (timedOut) return { ok: false, details: [`engine did not finish in ${RUN_TIMEOUT_MS}ms`] };
+      if (thrown) return { ok: false, details: [`run() threw: ${thrown.message}`] };
+      const h = result.pageHTML || "";
+      const ok = !result.runtimeError && h.includes("<title>મારું પાનું</title>") &&
+        h.includes("<h2>નમસ્તે</h2>") && h.includes("<p>એક &lt; બે</p>") &&
+        h.includes("<li>અ</li>") && h.includes("<td>દર્શન</td>") &&
+        h.includes('<a class="button" href="https://example.com">દબાવો</a>');
+      return {
+        ok,
+        details: [`pageHTML: ${h.slice(0, 400)}`, `runtimeError: ${JSON.stringify(result.runtimeError)}`],
+      };
+    },
+  },
+  {
+    name: "20 પાનું: \\ વાળી લિંક ન ચાલે",
+    run() {
+      const source = 'માનો પ = પાનું("અ")\nપ.બટન("દબાવો", "/\\\\evil.example")\n';
+      const { result, timedOut, thrown } = runGuarded(source);
+      if (timedOut) return { ok: false, details: [`engine did not finish in ${RUN_TIMEOUT_MS}ms`] };
+      if (thrown) return { ok: false, details: [`run() threw: ${thrown.message}`] };
+      const ok = !!result.runtimeError && result.runtimeError.message.includes("લિંક") &&
+        !(result.pageHTML || "").includes("evil.example");
+      return { ok, details: [`runtimeError: ${JSON.stringify(result.runtimeError)}`] };
+    },
+  },
+  {
+    name: "21 પાનું: javascript: લિંક ન ચાલે",
+    run() {
+      const source = 'માનો પ = પાનું("અ")\nપ.બટન("દબાવો", "javascript:alert(1)")\n';
+      const { result, timedOut, thrown } = runGuarded(source);
+      if (timedOut) return { ok: false, details: [`engine did not finish in ${RUN_TIMEOUT_MS}ms`] };
+      if (thrown) return { ok: false, details: [`run() threw: ${thrown.message}`] };
+      const ok = !!result.runtimeError && result.runtimeError.message.includes("લિંક") &&
+        !(result.pageHTML || "").includes("javascript:");
+      return { ok, details: [`runtimeError: ${JSON.stringify(result.runtimeError)}`] };
+    },
+  },
 ];
 
 // ─────────────────────────────────────────────────────────────────────

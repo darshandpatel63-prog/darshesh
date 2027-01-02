@@ -56,6 +56,9 @@ class Canvas:
         self.h = h
         self.shapes = shapes
 
+    def __repr__(self) -> str:
+        return "<ચિત્રફલક>"
+
     def call(self, name: str, args: list, line: int):
         if name == "લંબચોરસ":
             _count(args, 5, line, name)

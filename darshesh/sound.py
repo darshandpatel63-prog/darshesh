@@ -53,6 +53,9 @@ class SoundBoard:
     def __init__(self, notes: list):
         self.notes = notes
 
+    def __repr__(self) -> str:
+        return "<ધ્વનિફલક>"
+
     def total(self) -> float:
         return sum(n["અવધિ"] for n in self.notes)
 

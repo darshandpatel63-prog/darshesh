@@ -36,4 +36,5 @@ process.stdout.write(JSON.stringify({
     : null,
   shapes: result.shapes ?? [],
   sounds: result.sounds ?? [],
+  page: result.pageHTML ?? null,
 }));
