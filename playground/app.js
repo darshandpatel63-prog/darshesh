@@ -71,6 +71,30 @@
     }
   }
 
+  function playSounds(sounds) {
+    if (!sounds || !sounds.length) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      var ac = new AC();
+      var t = ac.currentTime;
+      for (var i = 0; i < sounds.length; i++) {
+        var s = sounds[i];
+        if (s["કિસ્મ"] === "note") {
+          var osc = ac.createOscillator();
+          var gain = ac.createGain();
+          osc.frequency.value = s["હર્ટ્ઝ"];
+          gain.gain.value = (s["કદ"] || 0.6) * 0.2;
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start(t);
+          osc.stop(t + s["અવધિ"]);
+        }
+        t += s["અવધિ"];
+      }
+    } catch (e) { /* ધ્વનિ ન ચાલે તો ચૂપ રહો */ }
+  }
+
   function showOutput(lines) {
     clear(outputBox);
     if (!lines || !lines.length) return;
@@ -137,6 +161,7 @@
     showErrors([], source);
     showOutput(res.output || []);
     drawShapes(res.shapes, res.canvasSize);
+    playSounds(res.sounds);
     setStatus("ચાલ્યું — " + (res.output ? res.output.length : 0) + " લીટી છાપાઈ.");
   }
 

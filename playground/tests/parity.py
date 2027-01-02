@@ -72,6 +72,10 @@ CASES = {
                 "ચ.દેખાડો()\n"),
     "drawing_bad_colour": "માનો ચ = ચિત્રફલક(100, 100)\nચ.વર્તુળ(1, 2, 3, \"ગુલાબીની\")\n",
     "drawing_clear": "માનો ચ = ચિત્રફલક(100, 100)\nચ.લંબચોરસ(1, 2, 3, 4, \"લાલ\")\nચ.સાફકરો()\nચ.વર્તુળ(5, 5, 5, \"લીલો\")\n",
+    "sound": ("માનો ધ = ધ્વનિફલક()\nધ.સૂર(\"સા\", 0.4)\nધ.મૌન(0.2)\n"
+              "ધ.સૂર(440, 0.5, 0.8)\nધ.વગાડો()\n"),
+    "sound_bad_note": "માનો ધ = ધ્વનિફલક()\nધ.સૂર(\"ક\", 1)\n",
+    "sound_too_long": "માનો ધ = ધ્વનિફલક()\nધ.સૌર(\"સા\", 99)\n",
     "class_bad_member": (
         "વર્ગ ડબ્બો {\n    કામ બનાવો() {\n        સ્વ.v = 1\n    }\n}\n"
         "માનો ડ = નવો ડબ્બો()\nલખો(ડ.નામ)\n"),
@@ -83,14 +87,16 @@ def py_result(src: str) -> dict:
     res = eng.check(src)
     if not res.ok:
         return {"output": [], "errors": [{"line": e.line, "message": e.message} for e in res.errors],
-                "runtimeError": None, "shapes": []}
+                "runtimeError": None, "shapes": [], "sounds": []}
     vm = VM()
     try:
         vm.run(compile_program(res.statements))
     except DarsheshRuntimeError as e:
         return {"output": vm.lines, "errors": [],
-                "runtimeError": {"line": e.line, "message": e.message}, "shapes": vm.shapes}
-    return {"output": vm.lines, "errors": [], "runtimeError": None, "shapes": vm.shapes}
+                "runtimeError": {"line": e.line, "message": e.message}, "shapes": vm.shapes,
+                "sounds": vm.sounds}
+    return {"output": vm.lines, "errors": [], "runtimeError": None, "shapes": vm.shapes,
+            "sounds": vm.sounds}
 
 
 def js_result(src: str) -> dict:

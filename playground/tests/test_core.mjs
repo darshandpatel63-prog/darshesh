@@ -655,6 +655,31 @@ const cases = [
     },
   },
 
+  // 18 ── ધ્વનિ
+  {
+    name: '18 ધ્વનિ: ધ્વનિફલક, સૂર, મૌન',
+    run() {
+      const source = src(
+        'માનો ધ = ધ્વનિફલક()',
+        'ધ.સૂર("સા", 0.4)',
+        'ધ.મૌન(0.2)',
+        'ધ.સૂર(440, 0.5, 0.8)',
+        'ધ.વગાડો()',
+      );
+      const { result, timedOut, thrown } = runGuarded(source);
+      if (timedOut) return { ok: false, details: [`engine did not finish in ${RUN_TIMEOUT_MS}ms`] };
+      if (thrown) return { ok: false, details: [`run() threw: ${thrown.message}`] };
+      const snd = result.sounds || [];
+      const ok = !result.runtimeError && snd.length === 3 &&
+        snd[0]["હર્ટ્ઝ"] === 261.63 && snd[1]["કિસ્મ"] === "rest" && snd[2]["કદ"] === 0.8;
+      return {
+        ok,
+        details: [`sounds: ${JSON.stringify(snd)}`,
+                  `runtimeError: ${JSON.stringify(result.runtimeError)}`],
+      };
+    },
+  },
+
 ];
 
 // ─────────────────────────────────────────────────────────────────────

@@ -176,6 +176,10 @@ var DarsheshVM = (function () {
       need(args, 1, line, "શબ્દ");
       return show(args[0]);
     },
+    "ધ્વનિફલક": function (vm, args, line) {
+      if (args.length) throw new DarsheshRuntimeError(line, "'ધ્વનિફલક' ને કોઈ દલીલ ન જોઈએ.");
+      return new SoundBoard(vm.sounds);
+    },
     "ચિત્રફલક": function (vm, args, line) {
       need(args, 2, line, "ચિત્રફલક");
       var w = numOf(args[0], line, "ચિત્રફલક");
@@ -267,6 +271,82 @@ var DarsheshVM = (function () {
       "લંબચોરસ, વર્તુળ, રેખા, લખાણ, ભરો, સાફકરો કે દેખાડો વાપરો.");
   };
 
+  /* ---------- ધ્વનિ ---------- */
+
+  var NOTES = { "સા": 261.63, "રે": 293.66, "ગ": 329.63, "મ": 349.23,
+                "પ": 392.00, "ધ": 440.00, "નિ": 493.88 };
+  var MAX_TOTAL_SECONDS = 60;
+  var MAX_NOTE_SECONDS = 10;
+
+  function pitchOf(value, line) {
+    if (typeof value === "string" && NOTES[value]) return NOTES[value];
+    if (typeof value !== "number") {
+      throw new DarsheshRuntimeError(line, "'સૂર' માટે સંખ્યા જોઈએ.");
+    }
+    if (value < 20 || value > 5000) {
+      throw new DarsheshRuntimeError(line, "સૂર 20 થી 5000 Hz વચ્ચે જોઈએ.",
+                                     "સા, રે, ગ, મ, પ, ધ, નિ કે સંખ્યા (Hz) વાપરો.");
+    }
+    return value;
+  }
+
+  function SoundBoard(notes) { this.notes = notes; }
+
+  SoundBoard.prototype.total = function () {
+    var t = 0;
+    for (var i = 0; i < this.notes.length; i++) t += this.notes[i]["અવધિ"];
+    return t;
+  };
+
+  SoundBoard.prototype.call = function (name, args, line) {
+    var n = args.length;
+
+    if (name === "સૂર") {
+      if (n !== 2 && n !== 3) {
+        throw new DarsheshRuntimeError(line, "'સૂર' ને 2 કે 3 દલીલ જોઈએ, પણ " + n + " મળી.",
+                                       "દલીલોની સંખ્યા મેળવો.");
+      }
+      var hz = pitchOf(args[0], line);
+      if (typeof args[1] !== "number") {
+        throw new DarsheshRuntimeError(line, "'સૂર' માટે સંખ્યા જોઈએ.");
+      }
+      var dur = args[1];
+      var vol = n === 3 ? args[2] : 0.6;
+      if (dur <= 0 || dur > MAX_NOTE_SECONDS) {
+        throw new DarsheshRuntimeError(line, "અવધિ 0 થી " + MAX_NOTE_SECONDS + " સેકન્ડ વચ્ચે જોઈએ.");
+      }
+      if (typeof vol !== "number" || vol < 0 || vol > 1) {
+        throw new DarsheshRuntimeError(line, "કદ (volume) 0 થી 1 વચ્ચે જોઈએ.");
+      }
+      if (this.total() + dur > MAX_TOTAL_SECONDS) {
+        throw new DarsheshRuntimeError(line, "આખું ધ્વનિ " + MAX_TOTAL_SECONDS + " સેકન્ડથી લાંબું ન ચાલે.");
+      }
+      this.notes.push({ "કિસ્મ": "note", "સ્વર": typeof args[0] === "string" ? args[0] : "",
+                        "હર્ટ્ઝ": hz, "અવધિ": dur, "કદ": vol });
+      return null;
+    }
+
+    if (name === "મૌન") {
+      need(args, 1, line, name);
+      var d = args[0];
+      if (typeof d !== "number") throw new DarsheshRuntimeError(line, "'મૌન' માટે સંખ્યા જોઈએ.");
+      if (d <= 0 || d > MAX_NOTE_SECONDS) {
+        throw new DarsheshRuntimeError(line, "અવધિ 0 થી " + MAX_NOTE_SECONDS + " સેકન્ડ વચ્ચે જોઈએ.");
+      }
+      if (this.total() + d > MAX_TOTAL_SECONDS) {
+        throw new DarsheshRuntimeError(line, "આખું ધ્વનિ " + MAX_TOTAL_SECONDS + " સેકન્ડથી લાંબું ન ચાલે.");
+      }
+      this.notes.push({ "કિસ્મ": "rest", "અવધિ": d });
+      return null;
+    }
+
+    if (name === "સાફકરો") { this.notes.length = 0; return null; }
+    if (name === "વગાડો") return null;
+
+    throw new DarsheshRuntimeError(line, "ધ્વનિફલક પર '" + name + "' નામનું કામ નથી.",
+                                   "સૂર, મૌન, સાફકરો કે વગાડો વાપરો.");
+  };
+
   /* ---------- વર્ગ અને વસ્તુ ---------- */
 
   function ClassObj(name, methods, env) {
@@ -320,7 +400,7 @@ var DarsheshVM = (function () {
         globals.declare(bname, new Builtin(bname, BUILTINS[bname]));
       }
     }
-    var vm = { printer: printer, shapes: [], canvasSize: null };
+    var vm = { printer: printer, shapes: [], canvasSize: null, sounds: [] };
 
     var frames = [new Frame(code, globals)];
     var steps = 0;
@@ -482,6 +562,9 @@ var DarsheshVM = (function () {
             if (gobj instanceof Canvas) {
               throw new DarsheshRuntimeError(line, "ચિત્રફલક પર '" + gname + "' એ કામ છે — કૌંસ સાથે બોલાવો.");
             }
+            if (gobj instanceof SoundBoard) {
+              throw new DarsheshRuntimeError(line, "ધ્વનિફલક પર '" + gname + "' એ કામ છે — કૌંસ સાથે બોલાવો.");
+            }
             if (!(gobj instanceof Instance)) {
               throw new DarsheshRuntimeError(line, "'.' ફક્ત વસ્તુ (object) પર ચાલે.");
             }
@@ -512,6 +595,10 @@ var DarsheshVM = (function () {
             var margs = margc ? f.stack.splice(f.stack.length - margc, margc) : [];
             var mobj = f.stack.pop();
             if (mobj instanceof Canvas) {
+              f.stack.push(mobj.call(mname, margs, line));
+              break;
+            }
+            if (mobj instanceof SoundBoard) {
               f.stack.push(mobj.call(mname, margs, line));
               break;
             }
@@ -589,13 +676,15 @@ var DarsheshVM = (function () {
           lines: outLines,
           runtimeError: { line: e.line, message: e.message, hint: e.hint },
           shapes: vm.shapes,
-          canvasSize: vm.canvasSize
+          canvasSize: vm.canvasSize,
+          sounds: vm.sounds
         };
       }
       throw e;
     }
 
-    return { lines: outLines, runtimeError: null, shapes: vm.shapes, canvasSize: vm.canvasSize };
+    return { lines: outLines, runtimeError: null, shapes: vm.shapes,
+             canvasSize: vm.canvasSize, sounds: vm.sounds };
   }
 
   return { run: run, MAX_STEPS: MAX_STEPS, MAX_CALL_DEPTH: MAX_CALL_DEPTH };
