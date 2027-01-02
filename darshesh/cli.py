@@ -20,6 +20,7 @@ USAGE = """દર્શેશ 0.2.0 — ગુજરાતી પ્રોગ્
   python3 -m darshesh check <ફાઇલ.દર્શ>   ફક્ત ભૂલો ચકાસો
   python3 -m darshesh check --full <ફાઇલ.દર્શ>   આખું ફરી વાંચો
   python3 -m darshesh dis   <ફાઇલ.દર્શ>   બાઇટકોડ છાપો
+  python3 -m darshesh run --svg ચિત્ર.svg <ફાઇલ.દર્શ>   ચિત્ર SVG તરીકે સાચવો
 """
 
 
@@ -38,6 +39,14 @@ def main(argv=None) -> int:
     cmd, rest = args[0], args[1:]
     full = "--full" in rest
     rest = [a for a in rest if a != "--full"]
+    svg_path = None
+    if "--svg" in rest:
+        i = rest.index("--svg")
+        if i + 1 >= len(rest):
+            print("--svg પછી ફાઇલનું નામ આપો.")
+            return 2
+        svg_path = rest[i + 1]
+        rest = rest[:i] + rest[i + 2:]
 
     if cmd not in ("run", "check", "dis") or not rest:
         print(USAGE)
@@ -93,6 +102,14 @@ def main(argv=None) -> int:
 
     for line in runner.lines:
         print(line)
+
+    if svg_path and runner.shapes:
+        from .draw import to_svg
+        w, h = runner.canvas_size or (400, 300)
+        with open(svg_path, "w", encoding="utf-8") as f:
+            f.write(to_svg(runner.shapes, w, h))
+        print(f"ચિત્ર સાચવ્યું: {svg_path}")
+
     return 0
 
 

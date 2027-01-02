@@ -4,7 +4,7 @@ var DarsheshEngine = (function () {
   "use strict";
 
   var BUILTINS = Object.create(null);
-  ["લખો", "લંબાઈ", "ઉમેરો", "કાઢો", "કી", "શબ્દ"].forEach(function (n) { BUILTINS[n] = 1; });
+  ["લખો", "લંબાઈ", "ઉમેરો", "કાઢો", "કી", "શબ્દ", "ચિત્રફલક"].forEach(function (n) { BUILTINS[n] = 1; });
 
   function hashLine(s) {
     var h = 5381, i;

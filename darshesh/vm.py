@@ -6,6 +6,7 @@ Same rules as the tree-walking evaluator (interpreter.py), same error messages.
 from __future__ import annotations
 
 from .compiler import Code
+from .draw import Canvas, _num
 from .errors import DarsheshRuntimeError
 from .ops import binop, show, truthy
 
@@ -100,6 +101,16 @@ def _b_str(vm, args, line):
     return show(args[0])
 
 
+def _b_canvas(vm, args, line):
+    _need(args, 2, line, "ચિત્રફલક")
+    w = _num(args[0], line, "ચિત્રફલક")
+    h = _num(args[1], line, "ચિત્રફલક")
+    if w <= 0 or h <= 0 or w > 4000 or h > 4000:
+        raise DarsheshRuntimeError(line, "ચિત્રફલકનું માપ 1 થી 4000 વચ્ચે જોઈએ.")
+    vm.canvas_size = (w, h)
+    return Canvas(w, h, vm.shapes)
+
+
 BUILTINS = {
     "લખો": _b_print,
     "લંબાઈ": _b_len,
@@ -107,6 +118,7 @@ BUILTINS = {
     "કાઢો": _b_get,
     "કી": _b_keys,
     "શબ્દ": _b_str,
+    "ચિત્રફલક": _b_canvas,
 }
 
 
@@ -153,6 +165,8 @@ class VM:
     def __init__(self, output=None):
         self.lines: list[str] = []
         self.output = output if output is not None else self.lines.append
+        self.shapes: list = []
+        self.canvas_size = None
         self.globals = Env()
         for bname, bfn in BUILTINS.items():
             self.globals.declare(bname, Builtin(bname, bfn))
@@ -289,6 +303,9 @@ class VM:
             elif op == "GET":
                 name = f.code.consts[arg]
                 obj = f.stack.pop()
+                if isinstance(obj, Canvas):
+                    raise DarsheshRuntimeError(
+                        line, f"ચિત્રફલક પર '{name}' એ કામ છે — કૌંસ સાથે બોલાવો.")
                 if isinstance(obj, Instance):
                     if name in obj.fields:
                         f.stack.append(obj.fields[name])
@@ -316,6 +333,9 @@ class VM:
                 if argc:
                     del f.stack[-argc:]
                 obj = f.stack.pop()
+                if isinstance(obj, Canvas):
+                    f.stack.append(obj.call(name, args, line))
+                    continue
                 if not isinstance(obj, Instance):
                     raise DarsheshRuntimeError(line, "આ પ્રકારની વસ્તુ પર કામ ન ચાલે.")
                 meth = obj.cls.methods.get(name)

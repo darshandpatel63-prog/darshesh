@@ -66,6 +66,12 @@ CASES = {
         "લખો(અ.વધારો())\nલખો(બ.વધારો())\nલખો(અ.v)\n"),
     "library": ("માનો ય = [1, 2, 3]\nઉમેરો(ય, 4)\nલખો(લંબાઈ(ય))\nલખો(કાઢો(ય, 1))\n"
                 "લખો(કી({અ: 1, બ: 2}))\nલખો(શબ્દ(7) + \"!\")\n"),
+    "drawing": ("માનો ચ = ચિત્રફલક(400, 300)\nચ.ભરો(\"સફેદ\")\n"
+                "ચ.લંબચોરસ(10, 10, 100, 50, \"લાલ\")\nચ.વર્તુળ(200, 150, 40, \"વાદળી\")\n"
+                "ચ.રેખા(0, 0, 400, 300, \"કાળો\")\nચ.લખાણ(20, 40, \"નમસ્તે\", \"લીલો\", 20)\n"
+                "ચ.દેખાડો()\n"),
+    "drawing_bad_colour": "માનો ચ = ચિત્રફલક(100, 100)\nચ.વર્તુળ(1, 2, 3, \"ગુલાબીની\")\n",
+    "drawing_clear": "માનો ચ = ચિત્રફલક(100, 100)\nચ.લંબચોરસ(1, 2, 3, 4, \"લાલ\")\nચ.સાફકરો()\nચ.વર્તુળ(5, 5, 5, \"લીલો\")\n",
     "class_bad_member": (
         "વર્ગ ડબ્બો {\n    કામ બનાવો() {\n        સ્વ.v = 1\n    }\n}\n"
         "માનો ડ = નવો ડબ્બો()\nલખો(ડ.નામ)\n"),
@@ -77,14 +83,14 @@ def py_result(src: str) -> dict:
     res = eng.check(src)
     if not res.ok:
         return {"output": [], "errors": [{"line": e.line, "message": e.message} for e in res.errors],
-                "runtimeError": None}
+                "runtimeError": None, "shapes": []}
     vm = VM()
     try:
         vm.run(compile_program(res.statements))
     except DarsheshRuntimeError as e:
         return {"output": vm.lines, "errors": [],
-                "runtimeError": {"line": e.line, "message": e.message}}
-    return {"output": vm.lines, "errors": [], "runtimeError": None}
+                "runtimeError": {"line": e.line, "message": e.message}, "shapes": vm.shapes}
+    return {"output": vm.lines, "errors": [], "runtimeError": None, "shapes": vm.shapes}
 
 
 def js_result(src: str) -> dict:

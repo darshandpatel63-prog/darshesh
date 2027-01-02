@@ -175,7 +175,96 @@ var DarsheshVM = (function () {
     "શબ્દ": function (vm, args, line) {
       need(args, 1, line, "શબ્દ");
       return show(args[0]);
+    },
+    "ચિત્રફલક": function (vm, args, line) {
+      need(args, 2, line, "ચિત્રફલક");
+      var w = numOf(args[0], line, "ચિત્રફલક");
+      var h = numOf(args[1], line, "ચિત્રફલક");
+      if (w <= 0 || h <= 0 || w > 4000 || h > 4000) {
+        throw new DarsheshRuntimeError(line, "ચિત્રફલકનું માપ 1 થી 4000 વચ્ચે જોઈએ.");
+      }
+      vm.canvasSize = { w: w, h: h };
+      return new Canvas(w, h, vm.shapes);
     }
+  };
+
+  /* ---------- ચિત્ર (2D) ---------- */
+
+  var COLOURS = {
+    "લાલ": "#e53935", "લીલો": "#43a047", "વાદળી": "#1e88e5", "પીળો": "#fdd835",
+    "કાળો": "#111111", "સફેદ": "#ffffff", "કેસરી": "#f2a03d", "જાંબલી": "#8e24aa",
+    "ગુલાબી": "#ec407a", "ભૂરો": "#1f4e79", "આકાશી": "#4fc3f7", "ભૂખરો": "#9e9e9e"
+  };
+
+  function colourOf(name, line) {
+    if (typeof name === "string") {
+      if (name.charAt(0) === "#" && (name.length === 4 || name.length === 7)) return name;
+      if (COLOURS[name]) return COLOURS[name];
+    }
+    throw new DarsheshRuntimeError(line, "'" + name + "' રંગ ઓળખાતો નથી.",
+      "લાલ, લીલો, વાદળી, પીળો, કાળો, સફેદ, કેસરી, જાંબલી, ગુલાબી, ભૂરો, આકાશી, ભૂખરો કે #rrggbb વાપરો.");
+  }
+
+  function numOf(v, line, what) {
+    if (typeof v !== "number") {
+      throw new DarsheshRuntimeError(line, "'" + what + "' માટે સંખ્યા જોઈએ.");
+    }
+    return v;
+  }
+
+  function Canvas(w, h, shapes) {
+    this.w = w;
+    this.h = h;
+    this.shapes = shapes;
+  }
+
+  Canvas.prototype.call = function (name, args, line) {
+    var n = args.length;
+
+    if (name === "લંબચોરસ") {
+      need(args, 5, line, name);
+      this.shapes.push({ "કિસ્મ": "rect", x: numOf(args[0], line, name), y: numOf(args[1], line, name),
+                         w: numOf(args[2], line, name), h: numOf(args[3], line, name),
+                         "રંગ": colourOf(args[4], line) });
+      return null;
+    }
+    if (name === "વર્તુળ") {
+      need(args, 4, line, name);
+      this.shapes.push({ "કિસ્મ": "circle", x: numOf(args[0], line, name), y: numOf(args[1], line, name),
+                         r: numOf(args[2], line, name), "રંગ": colourOf(args[3], line) });
+      return null;
+    }
+    if (name === "રેખા") {
+      need(args, 5, line, name);
+      this.shapes.push({ "કિસ્મ": "line", x1: numOf(args[0], line, name), y1: numOf(args[1], line, name),
+                         x2: numOf(args[2], line, name), y2: numOf(args[3], line, name),
+                         "રંગ": colourOf(args[4], line) });
+      return null;
+    }
+    if (name === "લખાણ") {
+      if (n !== 4 && n !== 5) {
+        throw new DarsheshRuntimeError(line, "'લખાણ' ને 4 કે 5 દલીલ જોઈએ.",
+          "લખાણ(x, y, શબ્દ, રંગ) અથવા લખાણ(x, y, શબ્દ, રંગ, માપ).");
+      }
+      this.shapes.push({ "કિસ્મ": "text", x: numOf(args[0], line, name), y: numOf(args[1], line, name),
+                         "શબ્દ": String(args[2]), "રંગ": colourOf(args[3], line),
+                         "માપ": n === 5 ? numOf(args[4], line, name) : 16 });
+      return null;
+    }
+    if (name === "ભરો") {
+      need(args, 1, line, name);
+      this.shapes.push({ "કિસ્મ": "bg", "રંગ": colourOf(args[0], line), w: this.w, h: this.h });
+      return null;
+    }
+    if (name === "સાફકરો") {
+      this.shapes.length = 0;
+      return null;
+    }
+    if (name === "દેખાડો") {
+      return null;
+    }
+    throw new DarsheshRuntimeError(line, "ચિત્રફલક પર '" + name + "' નામનું કામ નથી.",
+      "લંબચોરસ, વર્તુળ, રેખા, લખાણ, ભરો, સાફકરો કે દેખાડો વાપરો.");
   };
 
   /* ---------- વર્ગ અને વસ્તુ ---------- */
@@ -231,7 +320,7 @@ var DarsheshVM = (function () {
         globals.declare(bname, new Builtin(bname, BUILTINS[bname]));
       }
     }
-    var vm = { printer: printer };
+    var vm = { printer: printer, shapes: [], canvasSize: null };
 
     var frames = [new Frame(code, globals)];
     var steps = 0;
@@ -390,6 +479,9 @@ var DarsheshVM = (function () {
           case "GET": {
             var gname = f.code.consts[arg];
             var gobj = f.stack.pop();
+            if (gobj instanceof Canvas) {
+              throw new DarsheshRuntimeError(line, "ચિત્રફલક પર '" + gname + "' એ કામ છે — કૌંસ સાથે બોલાવો.");
+            }
             if (!(gobj instanceof Instance)) {
               throw new DarsheshRuntimeError(line, "'.' ફક્ત વસ્તુ (object) પર ચાલે.");
             }
@@ -419,6 +511,10 @@ var DarsheshVM = (function () {
             var margc = arg[1];
             var margs = margc ? f.stack.splice(f.stack.length - margc, margc) : [];
             var mobj = f.stack.pop();
+            if (mobj instanceof Canvas) {
+              f.stack.push(mobj.call(mname, margs, line));
+              break;
+            }
             if (!(mobj instanceof Instance)) {
               throw new DarsheshRuntimeError(line, "આ પ્રકારની વસ્તુ પર કામ ન ચાલે.");
             }
@@ -491,13 +587,15 @@ var DarsheshVM = (function () {
       if (e instanceof DarsheshRuntimeError) {
         return {
           lines: outLines,
-          runtimeError: { line: e.line, message: e.message, hint: e.hint }
+          runtimeError: { line: e.line, message: e.message, hint: e.hint },
+          shapes: vm.shapes,
+          canvasSize: vm.canvasSize
         };
       }
       throw e;
     }
 
-    return { lines: outLines, runtimeError: null };
+    return { lines: outLines, runtimeError: null, shapes: vm.shapes, canvasSize: vm.canvasSize };
   }
 
   return { run: run, MAX_STEPS: MAX_STEPS, MAX_CALL_DEPTH: MAX_CALL_DEPTH };

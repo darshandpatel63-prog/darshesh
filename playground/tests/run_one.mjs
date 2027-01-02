@@ -34,4 +34,5 @@ process.stdout.write(JSON.stringify({
   runtimeError: result.runtimeError
     ? { line: result.runtimeError.line, message: result.runtimeError.message }
     : null,
+  shapes: result.shapes ?? [],
 }));

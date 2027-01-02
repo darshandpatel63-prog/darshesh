@@ -372,3 +372,80 @@ class TestLibrary(unittest.TestCase):
     def test_length_of_number_is_a_clean_error(self):
         with self.assertRaises(DarsheshRuntimeError):
             run("લખો(લંબાઈ(5))")
+
+
+# ---------------------------------------------------------------------------
+# તબક્કો 5 — ચિત્ર (2D)
+# ---------------------------------------------------------------------------
+
+from darshesh.draw import to_svg  # noqa: E402
+
+
+def run_shapes(src: str):
+    eng = Engine()
+    res = eng.check(src)
+    if not res.ok:
+        raise AssertionError(format_issues(src, res.errors))
+    vm = VM()
+    vm.run(compile_program(res.statements))
+    return vm.shapes
+
+
+class TestDrawing(unittest.TestCase):
+    def test_shapes_are_recorded(self):
+        src = ('માનો ચ = ચિત્રફલક(400, 300)\n'
+               'ચ.ભરો("સફેદ")\n'
+               'ચ.લંબચોરસ(10, 20, 30, 40, "લાલ")\n'
+               'ચ.વર્તુળ(100, 100, 25, "વાદળી")\n'
+               'ચ.રેખા(0, 0, 10, 10, "કાળો")\n'
+               'ચ.લખાણ(5, 50, "નમસ્તે", "લીલો", 20)\n'
+               'ચ.દેખાડો()\n')
+        shapes = run_shapes(src)
+        self.assertEqual(len(shapes), 5)
+        self.assertEqual(shapes[0]["કિસ્મ"], "bg")
+        self.assertEqual(shapes[1]["કિસ્મ"], "rect")
+        self.assertEqual(shapes[1]["રંગ"], "#e53935")
+        self.assertEqual(shapes[2]["r"], 25)
+        self.assertEqual(shapes[3]["કિસ્મ"], "line")
+        self.assertEqual(shapes[4]["માપ"], 20)
+
+    def test_default_text_size(self):
+        shapes = run_shapes('માનો ચ = ચિત્રફલક(100, 100)\nચ.લખાણ(1, 2, "અ", "કાળો")\n')
+        self.assertEqual(shapes[0]["માપ"], 16)
+
+    def test_unknown_colour_is_a_clean_error(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_shapes('માનો ચ = ચિત્રફલક(100, 100)\nચ.વર્તુળ(1, 2, 3, "ગુલાબીની")\n')
+        self.assertIn("રંગ", cm.exception.message)
+
+    def test_hex_colour_is_accepted(self):
+        shapes = run_shapes('માનો ચ = ચિત્રફલક(10, 10)\nચ.વર્તુળ(1, 1, 1, "#123456")\n')
+        self.assertEqual(shapes[0]["રંગ"], "#123456")
+
+    def test_wrong_argument_count(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_shapes('માનો ચ = ચિત્રફલક(10, 10)\nચ.લંબચોરસ(1, 2, 3)\n')
+        self.assertIn("દલીલ", cm.exception.message)
+
+    def test_bad_canvas_size(self):
+        with self.assertRaises(DarsheshRuntimeError):
+            run_shapes('માનો ચ = ચિત્રફલક(0, 100)\n')
+
+    def test_unknown_canvas_method(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_shapes('માનો ચ = ચિત્રફલક(10, 10)\nચ.કંઈનહીં()\n')
+        self.assertIn("કામ નથી", cm.exception.message)
+
+    def test_clear_empties_the_shapes(self):
+        shapes = run_shapes('માનો ચ = ચિત્રફલક(10, 10)\n'
+                            'ચ.લંબચોરસ(1, 2, 3, 4, "લાલ")\nચ.સાફકરો()\n')
+        self.assertEqual(shapes, [])
+
+    def test_svg_output(self):
+        shapes = run_shapes('માનો ચ = ચિત્રફલક(100, 80)\n'
+                            'ચ.વર્તુળ(10, 10, 5, "લાલ")\n'
+                            'ચ.લખાણ(1, 20, "અ<બ", "કાળો")\n')
+        svg = to_svg(shapes, 100, 80)
+        self.assertIn('<svg', svg)
+        self.assertIn('<circle cx="10" cy="10" r="5"', svg)
+        self.assertIn("અ&lt;બ", svg)      # escaping
