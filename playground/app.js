@@ -10,6 +10,7 @@
   var exampleSelect = document.getElementById("example-select");
   var outputBox = document.getElementById("output");
   var canvas = document.getElementById("canvas");
+  var btnStop = document.getElementById("btn-stop");
   var errorBox = document.getElementById("errors");
   var statusBox = document.getElementById("status");
 
@@ -71,6 +72,57 @@
     }
   }
 
+  /* ---------- ધ્વનિ (Web Audio) ---------- */
+
+  var audioCtx = null;
+  var audioNodes = [];
+
+  function stopSounds() {
+    for (var i = 0; i < audioNodes.length; i++) {
+      try { audioNodes[i].stop(); } catch (err) { /* પહેલેથી બંધ છે */ }
+    }
+    audioNodes = [];
+  }
+
+  /* "played" / "none" / "unsupported" પાછું આપે. */
+  function playSounds(sounds) {
+    stopSounds();
+    if (!sounds || !sounds.length) return "none";
+    var AC = (typeof window !== "undefined") &&
+             (window.AudioContext || window.webkitAudioContext);
+    if (!AC) return "unsupported";
+
+    try {
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.resume) audioCtx.resume();
+
+      var t = audioCtx.currentTime + 0.05;
+      for (var i = 0; i < sounds.length; i++) {
+        var s = sounds[i];
+        var dur = s["સેકન્ડ"] || 0;
+        if (s["કિસ્મ"] === "note" && dur > 0) {
+          var osc = audioCtx.createOscillator();
+          var gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = s["આવર્તન"];
+          gain.gain.setValueAtTime(0, t);
+          gain.gain.linearRampToValueAtTime(0.2, t + 0.01);
+          gain.gain.setValueAtTime(0.2, t + Math.max(0.02, dur - 0.04));
+          gain.gain.linearRampToValueAtTime(0, t + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(t);
+          osc.stop(t + dur);
+          audioNodes.push(osc);
+        }
+        t += dur;
+      }
+      return "played";
+    } catch (err) {
+      return "unsupported";
+    }
+  }
+
   function showOutput(lines) {
     clear(outputBox);
     if (!lines || !lines.length) return;
@@ -122,6 +174,7 @@
     if (res.errors && res.errors.length) {
       showOutput([]);
       drawShapes([], null);
+      stopSounds();
       showErrors(res.errors, source);
       setStatus(res.errors.length + " ભૂલ મળી — પહેલા એ સુધારો.");
       return;
@@ -137,7 +190,12 @@
     showErrors([], source);
     showOutput(res.output || []);
     drawShapes(res.shapes, res.canvasSize);
-    setStatus("ચાલ્યું — " + (res.output ? res.output.length : 0) + " લીટી છાપાઈ.");
+
+    var sound = playSounds(res.sounds);
+    var extra = "";
+    if (sound === "played") extra = " ધ્વનિ ચાલુ.";
+    else if (sound === "unsupported") extra = " ધ્વનિ આ બ્રાઉઝરમાં નથી ચાલતો.";
+    setStatus("ચાલ્યું — " + (res.output ? res.output.length : 0) + " લીટી છાપાઈ." + extra);
   }
 
   function doCheck() {
@@ -204,10 +262,18 @@
       drawGutter();
       showOutput([]);
       drawShapes([], null);
+      stopSounds();
       showErrors([], "");
       setStatus("");
     }
   });
+
+  if (btnStop) {
+    btnStop.addEventListener("click", function () {
+      stopSounds();
+      setStatus("ધ્વનિ બંધ.");
+    });
+  }
 
   btnRun.addEventListener("click", doRun);
   btnCheck.addEventListener("click", doCheck);

@@ -655,6 +655,50 @@ const cases = [
     },
   },
 
+  {
+    name: "18 ધ્વનિ: ધ્વનિ(), સૂર, મૌન, સમય",
+    run() {
+      const source = [
+        'માનો ધ = ધ્વનિ()',
+        'ધ.સૂર("સા", 0.4)',
+        'ધ.સૂર(["રે", "ગ"], 0.2)',
+        'ધ.મૌન(0.1)',
+        'ધ.સૂર("સા+", 0.1)',
+        'લખો(ધ.સમય())',
+        'ધ.વગાડો()',
+      ].join("\n");
+      const { result, timedOut, thrown } = runGuarded(source);
+      if (timedOut) return { ok: false, details: [`engine did not finish in ${RUN_TIMEOUT_MS}ms`] };
+      if (thrown) return { ok: false, details: [`run() threw: ${thrown.message}`] };
+      const s = result.sounds || [];
+      const ok = !result.runtimeError && s.length === 5 &&
+        s[0]["કિસ્મ"] === "note" && s[0]["આવર્તન"] === 261.63 && s[0]["સેકન્ડ"] === 0.4 &&
+        s[2]["આવર્તન"] === 329.63 && s[3]["કિસ્મ"] === "rest" &&
+        s[4]["આવર્તન"] === 523.26 &&
+        (result.output || []).join("") === "1";
+      return {
+        ok,
+        details: [
+          `sounds: ${JSON.stringify(s)}`,
+          `output: ${JSON.stringify(result.output)}`,
+          `runtimeError: ${JSON.stringify(result.runtimeError)}`,
+        ],
+      };
+    },
+  },
+  {
+    name: "19 ધ્વનિ: ખોટો સૂર સાફ ભૂલ આપે",
+    run() {
+      const source = 'માનો ધ = ધ્વનિ()\nધ.સૂર("રા", 0.4)\n';
+      const { result, timedOut, thrown } = runGuarded(source);
+      if (timedOut) return { ok: false, details: [`engine did not finish in ${RUN_TIMEOUT_MS}ms`] };
+      if (thrown) return { ok: false, details: [`run() threw: ${thrown.message}`] };
+      const ok = !!result.runtimeError &&
+        result.runtimeError.message.includes("સૂર") &&
+        (result.sounds || []).length === 0;
+      return { ok, details: [`runtimeError: ${JSON.stringify(result.runtimeError)}`] };
+    },
+  },
 ];
 
 // ─────────────────────────────────────────────────────────────────────

@@ -17,6 +17,7 @@
 - ઉપરના યાદીમાંથી ત્રણ ઉદાહરણ પૈકી એક પસંદ કરી શકાય.
 - `Ctrl + Enter` દબાવવાથી પણ કોડ ચાલે છે.
 - `ચિત્રફલક` વાપરો તો ચિત્ર નીચેના કેનવાસ પર દેખાય.
+- `ધ્વનિ()` વાપરો તો સૂર વાગે; **ધ્વનિ બંધ કરો** બટન થી અટકે.
 
 ## ફાઇલો
 
@@ -28,7 +29,7 @@
 | `darshesh-core.js` | ભાષાનું યંત્ર — જોડેલી ફાઇલ (નીચે `src/` માંથી બને) |
 | `src/` | યંત્રના ભાગ: `lexer.js`, `parser.js`, `engine.js`, `compiler.js`, `vm.js`, `api.js` |
 | `examples.js` | ઉદાહરણના પ્રોગ્રામ |
-| `tests/test_core.mjs` | યંત્રની 14 ચકાસણી (Node થી) |
+| `tests/test_core.mjs` | યંત્રની 19 ચકાસણી (Node થી) |
 | `tests/parity.py` | Python અને JS યંત્ર સરખું આઉટપુટ આપે છે તે ચકાસે |
 | `tests/test_ui.mjs` | પેજના બટન અને પેનલ (સાદા DOM નકલ સાથે) |
 | `build.py` | `src/*.js` ને `darshesh-core.js` માં જોડે |
@@ -38,10 +39,10 @@
 ## ટેસ્ટ ચલાવવા
 
 ```bash
-node playground/tests/test_core.mjs     # 14/14
-node playground/tests/test_ui.mjs       # 9/9 — બટન, આઉટપુટ, ભૂલ પેનલ
-python3 playground/tests/parity.py      # 22/22 Python સાથે સરખા
-python3 -m unittest discover -s tests   # Python યંત્રના 31 ટેસ્ટ
+node playground/tests/test_core.mjs     # 19/19
+node playground/tests/test_ui.mjs       # 13/13 — બટન, આઉટપુટ, ભૂલ પેનલ
+python3 playground/tests/parity.py      # 45/45 Python સાથે સરખા
+python3 -m unittest discover -s tests   # Python યંત્રના 76 ટેસ્ટ
 ```
 
 દરેક કેસ `PASS` કે `FAIL` છાપશે; બધું પાસ થાય તો અંતે `OK` આવશે.

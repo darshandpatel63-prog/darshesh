@@ -214,6 +214,18 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   background: var(--card);
 }
 
+.sound-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sound-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 .status {
   min-height: 22px;
   color: var(--muted);

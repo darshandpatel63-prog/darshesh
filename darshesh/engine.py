@@ -17,7 +17,7 @@ from . import ast_nodes as A
 from .lexer import Token, lex_line
 from .parser import parse
 
-BUILTINS = {"લખો", "લંબાઈ", "ઉમેરો", "કાઢો", "કી", "શબ્દ", "ચિત્રફલક"}
+BUILTINS = {"લખો", "લંબાઈ", "ઉમેરો", "કાઢો", "કી", "શબ્દ", "ચિત્રફલક", "ધ્વનિ"}
 
 
 @dataclass

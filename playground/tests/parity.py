@@ -72,6 +72,26 @@ CASES = {
                 "ચ.દેખાડો()\n"),
     "drawing_bad_colour": "માનો ચ = ચિત્રફલક(100, 100)\nચ.વર્તુળ(1, 2, 3, \"ગુલાબીની\")\n",
     "drawing_clear": "માનો ચ = ચિત્રફલક(100, 100)\nચ.લંબચોરસ(1, 2, 3, 4, \"લાલ\")\nચ.સાફકરો()\nચ.વર્તુળ(5, 5, 5, \"લીલો\")\n",
+    "sound_notes": ('માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 0.4)\nધ.સૂર("રે")\n'
+                    'ધ.સૂર(["ગ", "મ"], 0.3)\nધ.મૌન(0.2)\nધ.સૂર(440, 0.25)\n'
+                    'લખો(ધ.સમય())\nધ.વગાડો()\n'),
+    "sound_octaves": ('માનો ધ = ધ્વનિ()\nધ.સૂર("સા+", 0.1)\nધ.સૂર("સા-", 0.1)\n'
+                      'ધ.સૂર("ની", 0.1)\nધ.સૂર("સા++", 0.1)\n'),
+    "sound_bad_note": 'માનો ધ = ધ્વનિ()\nધ.સૂર("રા", 0.4)\n',
+    "sound_bad_length": 'માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 0)\n',
+    "sound_clear": ('માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 0.4)\nધ.સાફકરો()\n'
+                    'ધ.સૂર("પ", 0.2)\nલખો(ધ.સમય())\n'),
+    "sound_too_long": ('માનો ધ = ધ્વનિ()\nદરેક અ માટે [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] {\n'
+                       '    ધ.સૂર("સા", 10)\n}\n'),
+    "sound_no_parens": 'માનો ધ = ધ્વનિ()\nધ.સૂર\n',
+    "sound_unknown_method": 'માનો ધ = ધ્વનિ()\nધ.કંઈનથી()\n',
+    "sound_wrong_argc": 'માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 0.4, 1)\n',
+    "sound_map_note": 'માનો ધ = ધ્વનિ()\nધ.સૂર({અ: 1}, 0.4)\n',
+    "sound_null_note": 'માનો ધ = ધ્વનિ()\nધ.સૂર(શૂન્ય, 0.4)\n',
+    "sound_length": 'માનો ધ = ધ્વનિ()\nલખો(લંબાઈ(ધ))\n',
+    "sound_printed": 'માનો ધ = ધ્વનિ()\nલખો(ધ)\nલખો(ચિત્રફલક(10, 10))\n',
+    "canvas_text_map": ('માનો ચ = ચિત્રફલક(10, 10)\nચ.લખાણ(1, 2, {અ: 1}, "લાલ")\n'
+                        'ચ.વર્તુળ(1, 2, 3, {અ: 1})\n'),
     "class_bad_member": (
         "વર્ગ ડબ્બો {\n    કામ બનાવો() {\n        સ્વ.v = 1\n    }\n}\n"
         "માનો ડ = નવો ડબ્બો()\nલખો(ડ.નામ)\n"),
@@ -83,14 +103,16 @@ def py_result(src: str) -> dict:
     res = eng.check(src)
     if not res.ok:
         return {"output": [], "errors": [{"line": e.line, "message": e.message} for e in res.errors],
-                "runtimeError": None, "shapes": []}
+                "runtimeError": None, "shapes": [], "sounds": []}
     vm = VM()
     try:
         vm.run(compile_program(res.statements))
     except DarsheshRuntimeError as e:
         return {"output": vm.lines, "errors": [],
-                "runtimeError": {"line": e.line, "message": e.message}, "shapes": vm.shapes}
-    return {"output": vm.lines, "errors": [], "runtimeError": None, "shapes": vm.shapes}
+                "runtimeError": {"line": e.line, "message": e.message}, "shapes": vm.shapes,
+                "sounds": vm.sounds}
+    return {"output": vm.lines, "errors": [], "runtimeError": None, "shapes": vm.shapes,
+            "sounds": vm.sounds}
 
 
 def js_result(src: str) -> dict:

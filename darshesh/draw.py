@@ -6,6 +6,7 @@ a canvas; the CLI can write the same list as an SVG file.
 from __future__ import annotations
 
 from .errors import DarsheshRuntimeError
+from .ops import show
 
 COLOURS = {
     "લાલ": "#e53935",
@@ -30,7 +31,7 @@ def colour(name, line: int) -> str:
         if name in COLOURS:
             return COLOURS[name]
     raise DarsheshRuntimeError(
-        line, f"'{name}' રંગ ઓળખાતો નથી.",
+        line, f"'{show(name)}' રંગ ઓળખાતો નથી.",
         "લાલ, લીલો, વાદળી, પીળો, કાળો, સફેદ, કેસરી, જાંબલી, ગુલાબી, ભૂરો, આકાશી, ભૂખરો કે #rrggbb વાપરો.")
 
 
@@ -55,6 +56,9 @@ class Canvas:
         self.w = w
         self.h = h
         self.shapes = shapes
+
+    def __repr__(self) -> str:
+        return "<ચિત્રફલક>"
 
     def call(self, name: str, args: list, line: int):
         if name == "લંબચોરસ":
@@ -84,7 +88,7 @@ class Canvas:
                                            "લખાણ(x, y, શબ્દ, રંગ) અથવા લખાણ(x, y, શબ્દ, રંગ, માપ).")
             x, y = _num(args[0], line, name), _num(args[1], line, name)
             size = _num(args[4], line, name) if len(args) == 5 else 16
-            self.shapes.append({"કિસ્મ": "text", "x": x, "y": y, "શબ્દ": str(args[2]),
+            self.shapes.append({"કિસ્મ": "text", "x": x, "y": y, "શબ્દ": show(args[2]),
                                 "રંગ": colour(args[3], line), "માપ": size})
             return None
 

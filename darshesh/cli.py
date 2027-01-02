@@ -21,6 +21,7 @@ USAGE = """દર્શેશ 0.2.0 — ગુજરાતી પ્રોગ્
   python3 -m darshesh check --full <ફાઇલ.દર્શ>   આખું ફરી વાંચો
   python3 -m darshesh dis   <ફાઇલ.દર્શ>   બાઇટકોડ છાપો
   python3 -m darshesh run --svg ચિત્ર.svg <ફાઇલ.દર્શ>   ચિત્ર SVG તરીકે સાચવો
+  python3 -m darshesh run --wav ધ્વનિ.wav <ફાઇલ.દર્શ>   ધ્વનિ WAV તરીકે સાચવો
 """
 
 
@@ -46,6 +47,14 @@ def main(argv=None) -> int:
             print("--svg પછી ફાઇલનું નામ આપો.")
             return 2
         svg_path = rest[i + 1]
+        rest = rest[:i] + rest[i + 2:]
+    wav_path = None
+    if "--wav" in rest:
+        i = rest.index("--wav")
+        if i + 1 >= len(rest):
+            print("--wav પછી ફાઇલનું નામ આપો.")
+            return 2
+        wav_path = rest[i + 1]
         rest = rest[:i] + rest[i + 2:]
 
     if cmd not in ("run", "check", "dis") or not rest:
@@ -109,6 +118,12 @@ def main(argv=None) -> int:
         with open(svg_path, "w", encoding="utf-8") as f:
             f.write(to_svg(runner.shapes, w, h))
         print(f"ચિત્ર સાચવ્યું: {svg_path}")
+
+    if wav_path and runner.sounds:
+        from .sound import to_wav
+        with open(wav_path, "wb") as f:
+            f.write(to_wav(runner.sounds))
+        print(f"ધ્વનિ સાચવ્યું: {wav_path}")
 
     return 0
 

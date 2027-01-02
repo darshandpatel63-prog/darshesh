@@ -42,7 +42,7 @@ function El(id) {
 function makeContext() {
   const ids = {};
   for (const id of ["editor", "gutter", "btn-run", "btn-check", "btn-reread",
-                    "example-select", "output", "errors", "status", "canvas"]) {
+                    "example-select", "output", "errors", "status", "canvas", "btn-stop"]) {
     ids[id] = El(id);
   }
   const document = {
@@ -71,7 +71,7 @@ load(ctx, "darshesh-core.js");
 load(ctx, "examples.js");
 load(ctx, "app.js");
 
-check("ઉદાહરણની યાદી ભરાઈ", ids["example-select"].children.length === 5,
+check("ઉદાહરણની યાદી ભરાઈ", ids["example-select"].children.length === 6,
       "options: " + ids["example-select"].children.length);
 check("પહેલું ઉદાહરણ એડિટરમાં આવ્યું", ids.editor.value.includes("નમસ્તે દુનિયા"),
       JSON.stringify(ids.editor.value.slice(0, 40)));
@@ -85,8 +85,9 @@ check("ચલાવો — આઉટપુટ", ids.output.textContent === "ન�
 check("ચલાવો — ભૂલ નથી", ids.errors.textContent === "",
       JSON.stringify(ids.errors.textContent));
 
-/* ભૂલવાળું ઉદાહરણ */
-ids["example-select"].value = "4";
+/* ભૂલવાળું ઉદાહરણ — નામથી શોધો, ક્રમાંક બદલાય તો પણ ચાલે */
+const errIdx = ctx.DarsheshExamples.findIndex((e) => e.name === "ભૂલ");
+ids["example-select"].value = String(errIdx);
 ids["example-select"].fire("change");
 ids["btn-check"].fire("click");
 const errText = collectText(ids.errors);
@@ -103,6 +104,23 @@ ids.editor.value = "લખો(1 / 0)";
 ids["btn-run"].fire("click");
 check("runtime ભૂલ દેખાય", collectText(ids.errors).includes("શૂન્યથી ભાગ ન થાય"),
       JSON.stringify(collectText(ids.errors).slice(0, 100)));
+
+/* ધ્વનિ — બ્રાઉઝરમાં AudioContext નથી, તો પણ પ્રોગ્રામ ચાલવો જોઈએ */
+const soundIdx = ctx.DarsheshExamples.findIndex((e) => e.name === "ધ્વનિ");
+ids["example-select"].value = String(soundIdx);
+ids["example-select"].fire("change");
+ids["btn-run"].fire("click");
+check("ધ્વનિ — આઉટપુટ આવે", ids.output.textContent.includes("સેકન્ડ"),
+      JSON.stringify(ids.output.textContent));
+check("ધ્વનિ — ભૂલ નથી", collectText(ids.errors) === "",
+      JSON.stringify(collectText(ids.errors).slice(0, 120)));
+check("ધ્વનિ — AudioContext વગર પણ ચાલે", ids.status.textContent.includes("ચાલ્યું"),
+      JSON.stringify(ids.status.textContent));
+
+/* ધ્વનિ બંધ કરો */
+ids["btn-stop"].fire("click");
+check("ધ્વનિ બંધ કરો — સંદેશો", ids.status.textContent.includes("ધ્વનિ બંધ"),
+      JSON.stringify(ids.status.textContent));
 
 /* Ctrl+Enter */
 let prevented = false;

@@ -449,3 +449,171 @@ class TestDrawing(unittest.TestCase):
         self.assertIn('<svg', svg)
         self.assertIn('<circle cx="10" cy="10" r="5"', svg)
         self.assertIn("અ&lt;બ", svg)      # escaping
+
+
+from darshesh.sound import to_wav  # noqa: E402
+
+
+def run_sounds(src: str):
+    eng = Engine()
+    res = eng.check(src)
+    if not res.ok:
+        raise AssertionError(format_issues(src, res.errors))
+    vm = VM()
+    vm.run(compile_program(res.statements))
+    return vm.sounds
+
+
+class TestSound(unittest.TestCase):
+    def test_notes_are_recorded(self):
+        events = run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 0.4)\nધ.સૂર("ધ", 0.2)\n')
+        self.assertEqual(len(events), 2)
+        self.assertEqual(events[0]["કિસ્મ"], "note")
+        self.assertEqual(events[0]["આવર્તન"], 261.63)
+        self.assertEqual(events[0]["સેકન્ડ"], 0.4)
+        self.assertEqual(events[1]["આવર્તન"], 440.0)
+
+    def test_default_length(self):
+        events = run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર("સા")\n')
+        self.assertEqual(events[0]["સેકન્ડ"], 0.4)
+
+    def test_list_of_notes(self):
+        events = run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર(["સા", "રે", "ગ"], 0.25)\n')
+        self.assertEqual([e["આવર્તન"] for e in events], [261.63, 293.66, 329.63])
+        self.assertTrue(all(e["સેકન્ડ"] == 0.25 for e in events))
+
+    def test_octave_sign(self):
+        events = run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર("સા+", 0.1)\nધ.સૂર("સા-", 0.1)\n')
+        self.assertEqual(events[0]["આવર્તન"], 523.26)
+        self.assertEqual(events[1]["આવર્તન"], 130.815)
+
+    def test_hz_number(self):
+        events = run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર(440, 0.2)\n')
+        self.assertEqual(events[0]["આવર્તਨ" if False else "આવર્તન"], 440.0)
+
+    def test_rest_and_total(self):
+        events = run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 0.4)\nધ.મૌન(0.2)\n')
+        self.assertEqual(events[1]["કિસ્મ"], "rest")
+        self.assertEqual(events[1]["સેકન્ડ"], 0.2)
+
+    def test_total_time(self):
+        out = run('માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 0.4)\nધ.મૌન(0.2)\nલખો(ધ.સમય())\n')
+        self.assertEqual(out, ["0.6"])
+
+    def test_clear(self):
+        events = run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 0.4)\nધ.સાફકરો()\n')
+        self.assertEqual(events, [])
+
+    def test_unknown_note_is_a_clean_error(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર("રા", 0.4)\n')
+        self.assertIn("સૂર", cm.exception.message)
+
+    def test_length_limits(self):
+        with self.assertRaises(DarsheshRuntimeError):
+            run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 0)\n')
+        with self.assertRaises(DarsheshRuntimeError):
+            run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 99)\n')
+
+    def test_hz_out_of_range(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર(5, 0.2)\n')
+        self.assertIn("Hz", cm.exception.message)
+
+    def test_too_long_track(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_sounds('માનો ધ = ધ્વનિ()\nદરેક અ માટે [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] {\n'
+                       '    ધ.સૂર("સા", 10)\n}\n')
+        self.assertIn("લાંબો", cm.exception.message)
+
+    def test_unknown_method(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_sounds('માનો ધ = ધ્વનિ()\nધ.કંઈનથી()\n')
+        self.assertIn("કામ નથી", cm.exception.message)
+
+    def test_method_without_parens(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર\n')
+        self.assertIn("કૌંસ", cm.exception.message)
+
+    def test_wrong_argument_count(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 0.4, 1)\n')
+        self.assertIn("દલીલ", cm.exception.message)
+
+    def test_map_as_note_is_a_clean_error(self):
+        # ભૂલનો સંદેશો બનાવતી વખતે કોષ્ટક (dict) પર કડું ન તૂટે
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર({અ: 1}, 0.4)\n')
+        self.assertIn("{અ: 1}", cm.exception.message)
+
+    def test_null_as_note_is_a_clean_error(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર(શૂન્ય, 0.4)\n')
+        self.assertIn("સૂર", cm.exception.message)
+
+    def test_length_of_a_sound_is_a_clean_error(self):
+        with self.assertRaises(DarsheshRuntimeError) as cm:
+            run('માનો ધ = ધ્વનિ()\nલખો(લંબાઈ(ધ))\n')
+        self.assertIn("લંબાઈ", cm.exception.message)
+
+    def test_printing_a_sound_gives_a_name_not_an_address(self):
+        self.assertEqual(run('માનો ધ = ધ્વનિ()\nલખો(ધ)\n'), ["<ધ્વનિ>"])
+        self.assertEqual(run('લખો(ચિત્રફલક(10, 10))\n'), ["<ચિત્રફલક>"])
+
+    def test_engine_knows_the_builtin(self):
+        eng = Engine()
+        res = eng.check('માનો ધ = ધ્વનિ()\nધ.સૂર("સા")\n')
+        self.assertTrue(res.ok)
+
+    def test_wav_bytes(self):
+        events = run_sounds('માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 0.1)\nધ.મૌન(0.1)\n')
+        data = to_wav(events)
+        self.assertEqual(data[:4], b"RIFF")
+        self.assertEqual(data[8:12], b"WAVE")
+        import io
+        import wave
+        with wave.open(io.BytesIO(data)) as w:
+            self.assertEqual(w.getnchannels(), 1)
+            self.assertEqual(w.getsampwidth(), 2)
+            self.assertEqual(w.getframerate(), 22050)
+            self.assertEqual(w.getnframes(), round(0.2 * 22050))
+
+    def test_wav_of_empty_track_is_a_valid_silent_file(self):
+        data = to_wav([])
+        self.assertEqual(data[:4], b"RIFF")
+
+    def test_cli_wav_flag(self):
+        import contextlib
+        import io
+        import os
+        import tempfile
+
+        from darshesh.cli import main
+
+        src = 'માનો ધ = ધ્વનિ()\nધ.સૂર("સા", 0.1)\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            prog = os.path.join(tmp, "સૂર.દર્શ")
+            out = os.path.join(tmp, "સૂર.wav")
+            with open(prog, "w", encoding="utf-8") as f:
+                f.write(src)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = main(["run", "--wav", out, prog])
+            self.assertEqual(code, 0)
+            self.assertTrue(os.path.exists(out))
+            with open(out, "rb") as f:
+                self.assertEqual(f.read(4), b"RIFF")
+            self.assertIn("ધ્વનિ સાચવ્યું", buf.getvalue())
+
+    def test_cli_wav_needs_a_name(self):
+        import contextlib
+        import io
+
+        from darshesh.cli import main
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = main(["run", "--wav"])
+        self.assertEqual(code, 2)
+        self.assertIn("--wav", buf.getvalue())
